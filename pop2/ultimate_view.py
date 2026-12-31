@@ -95,7 +95,7 @@ def detail(view, panel):
                 hint = ('Level 6 left exit   /   Level 7 lower entry' if panel.plan.levels[7].entry == 1
                         else 'Level 6 right exit   /   Level 7 upper entry')
             elif row.best != row.recorded:
-                hint = 'Replay is ' + format_time(row.recorded - row.best) + ' slower than best.'
+                hint = 'Ghost is ' + format_time(row.recorded - row.best) + ' slower than best.'
             else:
                 hint = 'The replay matches the best time.'
         else:
@@ -107,11 +107,17 @@ def rows(view, panel):
     plan = panel.plan
     focus = view.page.focus
     for label, x, align in (('Lvl', 71, 'center'), ('Source', 102, 'left'),
-                            ('Replay', 342, 'right'), ('Best', 454, 'right')):
+                            ('Ghost', 342, 'right'), ('Best', 454, 'right')):
         view.text(label, x, 76, view.muted, align)
     view.draw.rectangle((48, 89, 464, 112), fill=c('#1c1c1c'))
     view.text('Total', 54, 100, view.gold, 'left')
-    view.text('No loads' if plan.uninterrupted else 'All ranked', 116, 100, view.muted, 'left', 111)
+    if plan.uninterrupted:
+        scope = 'No loads'
+    elif plan.source == COMMUNITY:
+        scope = '+ Imports'
+    else:
+        scope = '1 player' if plan.player else 'Local only'
+    view.text(scope, 116, 100, view.muted, 'left', 111)
     view.text(format_time(plan.target.ticks) if plan.levels else '-', 342, 100, view.gold, 'right', 105)
     view.text(format_time(plan.theoretical.ticks), 454, 100, view.gold, 'right', 105)
     for i, n in enumerate(PAGES[panel.sheet]):
@@ -133,28 +139,28 @@ def rows(view, panel):
     if isinstance(focus, int):
         row = plan.segments[focus]
         if not row.recording:
-            hint = 'No replay. Select for the original time.'
+            hint = 'No replay. Use clock to race the best time.'
+        elif row.recorded != row.best:
+            hint = 'No playable replay for the best time.'
         elif focus == 6:
             hint = 'One route for both levels. Select to watch.'
         else:
             origin = 'Imported' if row.recording.shared else 'Local'
             hint = origin + '    ' + date_label(row.recording) + '    Select for details'
-    elif focus == COMMUNITY and panel.source == PERSONAL:
-        hint = 'Include compatible imported replays.'
+    elif focus == COMMUNITY:
+        hint = ('Diamonds mark imported replays.' if plan.source == COMMUNITY else
+                'All local players plus imported replays.')
     elif focus == 'player':
         hint = 'Choose whose runs make up the ghost.'
     elif focus == PERSONAL:
-        hint = 'Ranked wins from this Hall.'
+        hint = ('Pick a player or use all local wins.' if len(panel.picker.players) > 1 else
+                'Ranked wins from this Hall.')
     elif not plan.levels:
         hint = 'No compatible replays. Times only.'
     elif focus == 'race':
-        hint = 'Use the recorded pace and turn on the ghost.'
-    elif focus == 'back':
-        hint = 'Return without changing your target.'
-    elif plan.source == COMMUNITY:
-        hint = 'Diamonds mark imported replays.'
+        hint = 'Time to beat    ' + format_time(plan.target.ticks)
     else:
-        hint = 'Ranked wins from this Hall.'
+        hint = 'Return without changing your target.'
     view.text(hint, 256, 276, view.muted, width=412)
     view.arrow_button('prev' if panel.sheet else 'next', -1 if panel.sheet else 1)
     center = (231 if panel.sheet else 199) if 'player' in view.boxes else 113
@@ -181,6 +187,7 @@ def draw_ultimate(view):
     if panel.plan and panel.plan.target:
         rows(view, panel)
         return
+    local_hint = 'Only local ranked wins count here.'
     if panel.pending:
         title = 'Checking replays...'
         hint = f'{panel.pending.checked} checked'
@@ -195,6 +202,7 @@ def draw_ultimate(view):
         title, hint = 'No matching times', 'Clear No loads in Speedrun.'
     elif panel.source == PERSONAL:
         title, hint = 'No ranked wins yet', 'Finish a full game without assists.'
+        local_hint = 'Enter your name to save a ranked time.'
     else:
         title, hint = 'No compatible runs', 'Import a ranked replay or finish a game.'
     view.text(title, 256, 157, view.gold, width=405)
@@ -203,5 +211,5 @@ def draw_ultimate(view):
         if view.page.focus == COMMUNITY or view.page.focus == 'back' and panel.source == COMMUNITY:
             hint = 'Add shared runs in Replays with Import.'
         else:
-            hint = 'Personal uses local ranked wins.'
+            hint = local_hint
         view.text(hint, 256, 269, view.muted, width=408)

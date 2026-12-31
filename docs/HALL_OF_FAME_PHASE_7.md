@@ -30,7 +30,7 @@ hint lines explain available actions as the selection changes.
 | Career | Active play time, starts, victories, attempts, deaths, restarts, retries, loads and longest streak of levels cleared without dying. |
 | Levels | Time spent on each level, attempts, deaths, clears, percentage of clears with no deaths, best, average and slowest clear times. Compare levels by time spent or deaths. |
 | Activity | Opponents and potions by kind, upgrades, distance, jumps, strikes, blocks, parries, spells and an attempt breakdown. Available across a mode or within one level. |
-| Wins | First and latest tracked win dates, fastest and slowest tracked finishes. Recorded wins compares the first and latest eligible times, including older results. |
+| Wins | First and latest tracked win dates, fastest and slowest tracked finishes. Ranked wins compares the first and latest eligible times, including older results. |
 
 ### Sources
 
@@ -39,7 +39,7 @@ hint lines explain available actions as the selection changes.
   ticks, deaths and restarts by level. They can supply a history of
   victories, even if the replay is missing. Classic minutes alone
   cannot supply an elapsed time.
-- Label that history **Recorded wins**. It misses abandoned attempts
+- Label that history **Ranked wins**. It misses abandoned attempts
   and two wins can share the same saved opening. Show **Tracked since**
   using the earliest `min_tracked_at` in the local career. Read `ticks`
   for play time. Never add Hall clocks to it. A recorded win may predate
@@ -84,11 +84,11 @@ without a usable position still belong in the level total.
 
 ### Progress over time
 
-**Wins → Recorded wins → Progress** graphs finish times and deaths
+**Wins → Ranked wins → Progress** graphs finish times and deaths
 in chronological order. Each new record gets a gold diamond. The
 [chart](../pop2/progress_page.py) retains up to 21 points on screen
 and computes records over the entire filtered history. With more than
-one local name, **All players** lets you pick a player. Recorded wins
+one local name, **All players** lets you pick a player. Ranked wins
 and Progress share that selection and the **No loads** filter. The cursor
 shows both exact values for a selected win. The graph opens on the latest
 win. Each selection after the first compares that run with the first
@@ -99,7 +99,7 @@ Back returns to the same graph selection.
 ## 7.2 — Ultimate Ghost
 
 **Speedrun → Ultimate** turns the idea behind [Sum of best](HALL_OF_FAME.md#speedrun)
-into an opponent. **Personal** can use one player's ranked wins or all
+into an opponent. **Local** can use one player's ranked wins or all
 local players. **Community** combines all local players with compatible
 imported recordings. Both respect **No loads**. The
 menu shows source, fastest replay and best possible time for each
@@ -112,7 +112,7 @@ keeps levels 6 and 7 together from one run under the
 [route rule](HALL_OF_FAME.md#two-routes-through-the-ruins). Ties prefer
 local recordings. A missing local replay leaves its time eligible in
 **Best**. A guest needs a verified recording for either column. The
-comparison follows the fastest compatible **Replay**, falling back to
+comparison follows the **Ghost** time, falling back to
 the clock where there is no picture. Each chosen section keeps its
 relative pose and visit times and gets a new cumulative start.
 

@@ -1,4 +1,4 @@
-"""Shared history, player selection and chart for Recorded wins and Progress."""
+"""Shared history, player selection and chart for Ranked wins and Progress."""
 
 from dataclasses import InitVar, dataclass, field
 

@@ -17,7 +17,8 @@ if TYPE_CHECKING:
 
 PERSONAL = 'ultimate-personal'
 COMMUNITY = 'ultimate-community'
-ULTIMATES = {PERSONAL: 'Personal', COMMUNITY: 'Community'}
+# Keep the stored source IDs stable when changing the tab labels.
+ULTIMATES = {PERSONAL: 'Local', COMMUNITY: 'Community'}
 
 
 def ultimate_name(source, player):

@@ -217,7 +217,7 @@ class StatisticsView(HallView):
         elif 'progress' in self.boxes:
             self.button('progress', 'Progress')
         for key, label in (('guide', 'What counts'), ('retry', 'Try again'), ('attempts', 'Attempts'),
-                           ('recorded', 'Recorded wins'), ('activity', 'Activity')):
+                           ('recorded', 'Ranked wins'), ('activity', 'Activity')):
             # Activity is also a tab. Only draw its level shortcut here.
             if self.boxes.get(key) == MIDDLE:
                 self.button(key, label)
@@ -398,8 +398,8 @@ class StatisticsView(HallView):
             self.pair(label, n, 174 - step * (len(items) - 1) // 2 + i * step, shade=i % 2 == 0)
 
     def no_wins(self):
-        hint = 'See Recorded wins for earlier times.' if self.hall.best else 'Finish level 14 to earn a win.'
-        self.message('No tracked wins yet', hint)
+        hint = 'See Ranked wins for earlier times.' if self.hall.best else 'Finish level 14 to earn a win.'
+        self.message('No wins in this mode yet' if self.page.profile.modes else 'No wins yet', hint)
 
     def wins(self):
         data = self.data
@@ -409,16 +409,20 @@ class StatisticsView(HallView):
             self.no_wins()
         else:
             self.draw.rectangle((48, 104, 464, 148), fill=c('#1c1c1c'))
-            self.text('Tracked wins', 61, 126, self.gold, 'left')
-            self.text(f"{data['wins']:,}", 451, 126, self.gold, 'right', 215, scale=2)
+            since = self.page.profile.since
+            dated = since is not None
+            self.text(MODES[self.page.mode] + ' wins', 61, 116 if dated else 126, self.gold, 'left')
+            if dated:
+                self.text('Tracked since ' + date_text(since), 61, 137, self.muted, 'left')
+            self.text(f"{data['wins']:,}", 451, 126, self.gold, 'right', 141, scale=2)
             self.pair('First win', date_text(data.get('min_win_at')), 167)
             self.pair('Latest win', date_text(data.get('max_win_at')), 192, shade=True)
             self.pair('Fastest finish', timed(data, 'min_win_ticks'), 217)
             self.pair('Slowest finish', timed(data, 'max_win_ticks'), 242, shade=True)
-            self.hint('Includes wins without a Hall entry.')
+            self.hint('Wins count even if you skip name entry.')
 
     def recorded(self):
-        self.title('Recorded wins')
+        self.title('Ranked wins')
         wins = self.page.panel.wins
         player = self.page.panel.selected_player
         if self.hall.history_error:
@@ -430,6 +434,7 @@ class StatisticsView(HallView):
                 self.message('No matching times', 'Clear No loads to see resumed runs.')
             else:
                 self.message('No ranked wins yet', 'Finish a full game without assists.')
+                self.hint('Enter your name to save your time.')
         elif len(wins) == 1:
             win = wins[0]
             title = '1 matching win' if self.page.uninterrupted else 'First ranked win'
@@ -444,7 +449,7 @@ class StatisticsView(HallView):
         else:
             times = [win.ticks for win in wins]
             n = len(times)
-            self.highlights((('Ranked wins', n), ('Best', format_time(min(times))),
+            self.highlights((('Runs', n), ('Best', format_time(min(times))),
                              ('Average', mean_time(sum(times), n))), 68)
             self.pair('First    ' + date_label(wins[0]), format_time(times[0]), 137)
             self.pair('Latest    ' + date_label(wins[-1]), format_time(times[-1]), 164, shade=True)
@@ -457,4 +462,4 @@ class StatisticsView(HallView):
             note = 'Same time as the first win' if not delta else (
                 format_time(abs(delta)) + (' faster' if delta < 0 else ' slower') + ' than the first win')
             self.text(note, 256, 251, self.gold, width=412)
-            self.hint('Full games without assists.' if player else 'Full games without assists, all names.')
+            self.hint('Full games saved in the Hall without assists.')

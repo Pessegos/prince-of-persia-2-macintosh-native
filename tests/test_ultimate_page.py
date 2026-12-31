@@ -62,6 +62,31 @@ class UltimatePageTests(Library, unittest.TestCase):
         self.assertTrue(request.done())
         return panel.ready(self.speed)
 
+    def test_ghost_pace_is_explained_when_the_best_time_has_no_replay(self):
+        self.result('Mariana', {1: 2}, save=False)
+        self.result('Mariana', {1: 4})
+        self.result('Pess', {1: 6})
+        self.open()
+        self.click('ultimate')
+        self.assertTrue({'Local', 'Community', 'Local only', 'Ghost', 'Best',
+                         'No playable replay for the best time.'} <= self.labels())
+        self.click('player')
+        picker = self.speed.ultimate.picker
+        self.click(next(i for i, win in enumerate(picker.players, 1) if win.name == 'Mariana'))
+        self.assertIn('1 player', self.labels())
+        self.click(1)
+        self.assertTrue({'Fastest replay', 'Best time', 'Ghost is 0:00.16 slower than best.'} <= self.labels())
+        self.click('back')
+        self.speed.focus = COMMUNITY
+        self.assertIn('All local players plus imported replays.', self.labels())
+        self.click(COMMUNITY)
+        self.assertIn('+ Imports', self.labels())
+        self.click(PERSONAL)
+        self.assertIn('1 player', self.labels())
+        self.click('race')
+        self.assertEqual(self.clock.ultimate.player, 'Mariana')
+        self.assertEqual(self.clock.target.elapsed[0], 20)
+
     def test_preview_including_an_import_does_not_change_the_race_or_decode_local_files_twice(self):
         mine = self.result('Own')
         visitor = self.result('Guest', {2: 2, 6: 4, 7: 3}, share=True, entry=2)

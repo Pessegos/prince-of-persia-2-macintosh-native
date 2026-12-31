@@ -45,6 +45,28 @@ class ProgressTests(unittest.TestCase):
             draw_hall(self.menu, Image.new('RGBA', (512, 384)), None)
         return {str(call.args[0]) for call in text.call_args_list}
 
+    def test_first_visit_explains_how_to_add_a_ranked_time(self):
+        self.open([])
+        self.assertTrue({'Ranked wins', 'No ranked wins yet', 'Finish a full game without assists.',
+                         'Enter your name to save your time.'} <= self.labels())
+        self.click('back')
+        self.assertTrue({'No wins yet', 'Ranked wins'} <= self.labels())
+
+    def test_mode_wins_and_named_rankings_have_separate_counts(self):
+        from pop2.career_summary import Profile
+        from pop2.statistics_view import date_text
+
+        self.open([win(0, 7200, 1), win(1, 6300, 2)])
+        self.click('back')
+        since = 1796000000
+        self.stats.loaded(Profile.from_totals({('campaign', 1, 'min_tracked_at'): since,
+                                               ('campaign', 14, 'wins'): 3}))
+        self.assertTrue({'Campaign wins', '3', 'Tracked since ' + date_text(since),
+                         'Wins count even if you skip name entry.', 'Ranked wins'} <= self.labels())
+        self.click('recorded')
+        self.assertTrue({'Ranked wins', 'Runs', '2'} <= self.labels())
+        self.assertNotIn('Campaign wins', self.labels())
+
     def test_player_scopes_records_and_comparisons_in_both_views(self):
         first = replace(win(0, 7200, 8), name='PESS')
         other = replace(win(1, 5400, 2), name='Mariana')

@@ -1250,7 +1250,7 @@ Practice shows **Trials** in that position.
 | Career | Active play time, deaths, wins, starts, retries, restarts, loads, attempts, clears, deathless clears and the longest streak of deathless levels. **What counts** explains the current mode. **Tracked since** is the earliest start or resumption across the whole profile. |
 | Levels | All 14 levels, with time spent and deaths. Switch **By level** to **By time** or **By deaths** to bring the costliest levels to the top left. Levels with no activity come last. Open one to see attempts, clears, the number and percentage cleared without dying, and fastest, average and slowest clear times. |
 | Activity | Open **Enemies defeated** or **Potions used** to see counts by type. The other totals include jumps, life upgrades, revivals, combat and spells. Distance is an estimate in screen widths. **Attempts** separates retries after death, voluntary restarts, loads, map jumps and temple revivals. Choose **Activity** inside a level for the same breakdown on that level alone. |
-| Wins | Tracked victories in this mode, the first and latest dates and the fastest and slowest times. A win counts even if you leave the name blank. Practice can clear a level but cannot win the campaign. **Recorded wins** compares named results from the local Hall. |
+| Wins | Tracked victories in this mode, the first and latest dates and the fastest and slowest times. Wins count even when you skip name entry. Practice can clear a level but cannot win the campaign. **Ranked wins** compares complete, unassisted finishes saved in the local Hall. |
 
 Use Left and Right to switch tabs, Up and Down to select a control and
 Enter to open it. The [usual Hall controls](#controls) also work. In
@@ -1274,7 +1274,10 @@ times use minutes, seconds and hundredths. A level time includes retries
 and any opening restored from a save. Career time counts each stretch
 of actual play once. A dash means there is no measurement yet.
 
-**Recorded wins** uses the local [History](#reading-the-hall),
+**Campaign wins** counts victories since the date shown, even if you
+skipped name entry. Switching modes shows that mode’s own count.
+
+**Ranked wins** uses the local [History](#reading-the-hall),
 including results from before career tracking began.
 It accepts complete, unassisted runs with a time on every level, with
 or without a replay. Imported replays and Classic minutes do not qualify.
@@ -1282,7 +1285,7 @@ or without a replay. Imported replays and Classic minutes do not qualify.
 If the Hall has more than one name, select **All players** in the
 lower left to see one player's results. The list shows how many runs
 match each name and ignores differences in capitalization. Select
-**All players** again to combine the results. **Recorded wins** and
+**All players** again to combine the results. **Ranked wins** and
 **Progress** share the player selection and the **No loads** checkbox.
 Both filters stay set until you leave Statistics. Changing them leaves
 Best times and Speedrun alone.
@@ -1294,9 +1297,9 @@ includes the fewest deaths. From six onwards it shows the average of
 the latest five alongside the overall average. Averages use the original
 ticks and keep fractional ticks until the final display.
 
-For example, two named wins before tracking and a third win without a
-name afterwards give **2 recorded wins** and **1 tracked win**. Neither
-source is added to the other.
+For example, if you saved two ranked times before tracking began, then
+won once more and skipped name entry, you’ll see **1 campaign win**
+and **2 ranked wins**.
 
 ### Compatibility with 0.9 profiles
 
@@ -1351,7 +1354,7 @@ at a retry prompt. Only your local profile supplies these locations.
 
 ### Progress graphs
 
-Open **Wins → Recorded wins → Progress** after your first ranked win.
+Open **Wins → Ranked wins → Progress** after your first ranked win.
 Each point represents one completed game. The graph runs from your
 first win on the left to your latest on the right. Switch between
 **Finish time** and **Deaths**. Lower points mean faster finishes or
@@ -1385,22 +1388,22 @@ Browsing leaves the Best times filter and your active race alone.
 ### Ultimate Ghost
 
 Open **Speedrun → Ultimate** or press **U** on the Speedrun screen.
-**Personal** starts with all ranked wins in your local Hall. If more
+**Local** starts with all ranked wins in your local Hall. If more
 than one name appears, choose **All players** in the lower left to
-build a ghost from one player's runs. Both **Replay** and **Best**
+build a ghost from one player's runs. Both **Ghost** and **Best**
 then use only that player's results. Choose **All players** again to
 combine local runs.
 
 **Community** includes all local players and compatible imported
 recordings. A diamond marks an imported segment. Returning to
-**Personal** restores your selection. Both tabs work offline and
+**Local** restores your selection. Both tabs work offline and
 follow Speedrun's **No loads** filter. They leave the Hall rankings,
 individual records and **Sum of best** unchanged.
 
 | Column | Meaning |
 | --- | --- |
 | Source | The recording that supplies this segment, or the timed result if there is no replay. |
-| Replay | The fastest compatible recording the game can play for this segment. This is the pace you race. |
+| Ghost | The fastest compatible recording the game can play for this segment. This is the pace you race. |
 | Best | The fastest eligible time, including local finishes without usable recordings. |
 
 Use the arrows, wheel or shoulder buttons to switch between the two
@@ -1415,8 +1418,9 @@ and opacity under **Ghost**. Choose **Ultimate** for the practice ghost
 there to follow the same opponent in training. In level 7 the drawing
 requires the same entrance. **Alt+G** still toggles the two displays.
 
-If a faster time has no playable replay, the next fastest compatible
-recording supplies both the picture and the comparison time. With only
+For example, if the best time is 1:22.76 but the fastest playable
+replay is 1:32.01, you race the ghost at 1:32.01. Select the row to
+see both runs and the gap between them. With only
 times available, **Use clock** follows the best possible pace without
 a picture. When there are no eligible results, you can still use the
 regular timer. Browsing, watching and switching sources leave your
