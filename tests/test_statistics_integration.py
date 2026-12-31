@@ -328,6 +328,37 @@ class StatisticsWindowTests(HallWindow, unittest.TestCase):
         self.assertNotIn('No recordings yet', self.labels())
         self.assertEqual((self.history.read_bytes(), profile_path().read_bytes()), (b'broken', before))
 
+    def test_progress_player_filter_survives_details_and_leaves_history_untouched(self):
+        first = finish('Pess', ticks=7200, day=1)
+        other = finish('Mariana', ticks=6480, day=2)
+        last = finish('Pess', ticks=6000, day=3)
+        for row in (first, other, last):
+            record_finish(row, self.path)
+        self.scene.open_hall_of_fame()
+        self.key('t')
+        stats = self.wait_for_statistics()
+        self.click('wins')
+        self.click('recorded')
+        before = self.history.read_bytes(), self.path.read_bytes(), load_preferences()
+        self.click('progress')
+        self.click('player')
+        self.assertTrue({'Filter by player', 'Pess', 'Mariana', 'All players'} <= self.labels())
+        self.pad('dpdown', 'a')
+        self.assertTrue({'2 completed runs', '0:20.00 faster'} <= self.labels())
+        self.pad('dpleft', 'a')
+        self.assertEqual(self.scene.game_menu.hall_page.detail, first)
+        self.pad('b')
+        self.assertEqual((stats.panel.wins, stats.panel.index), ([first, last], 0))
+        self.click('player')
+        self.pad('dpdown', 'a')
+        self.assertEqual(stats.panel.wins, [other])
+        self.assertTrue({'1 completed run', '1:48.00'} <= self.labels())
+        self.click('player')
+        self.key('Home')
+        self.key('Return')
+        self.assertTrue({'3 completed runs', 'Run 2'} <= self.labels())
+        self.assertEqual(before, (self.history.read_bytes(), self.path.read_bytes(), load_preferences()))
+
     def test_older_wins_still_show_progress_without_a_career_or_replays(self):
         for day in (5, 1, 0, 4, 3, 2):
             record_finish(finish(ticks=7200 - day * 60, day=day, loads=int(day > 0)), self.path)

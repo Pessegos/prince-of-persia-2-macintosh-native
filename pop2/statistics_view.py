@@ -37,6 +37,11 @@ def statistics_controls(page):
 
         yield from death_controls(page)
         return
+    if page.detail == 'progress':
+        from pop2.progress_view import progress_controls
+
+        yield from progress_controls(page)
+        return
     if not page.detail:
         for i, key in enumerate(page.TABS):
             x = 48 + 105 * i
@@ -52,10 +57,6 @@ def statistics_controls(page):
         elif key in ('previous', 'next'):
             x = 48 if key == 'previous' else 433
             yield key, (x, 33, x + 31, 59)
-        elif key == 'chart':
-            from pop2.progress_view import CHART
-
-            yield key, CHART
         elif key == 'deaths':
             yield key, (327, 67, 464, 113) if page.level else (187, 104, 325, 150)
         elif key == 'career_wins':
@@ -148,10 +149,10 @@ class StatisticsView(HallView):
             self.levels()
         elif page.tab == 'wins':
             self.wins()
-        if page.detail != 'deaths':
-            self.footer()
-        else:
+        if page.detail == 'deaths':
             self.button('back', 'Back')
+        elif page.detail != 'progress' or not page.panel.choosing:
+            self.footer()
         menu_theme.watermark(self.image, PANEL)
         return self.image
 
@@ -188,15 +189,24 @@ class StatisticsView(HallView):
 
     def footer(self):
         page = self.page
+        if 'player' in self.boxes:
+            player = page.panel.selected_player
+            left, _, right, _ = self.boxes['player']
+            self.button('player', '')
+            ink = self.gold if page.focus == 'player' or player else self.white
+            self.text(player.name if player else 'All players', (left + right) // 2, 309, ink,
+                      width=right - left - 12, shorten=True)
         if 'mode' in self.boxes:
             self.cycle_button('mode', MODES[page.mode])
         elif 'no_loads' in self.boxes:
             self.button('no_loads', '')
             ink = self.gold if page.focus == 'no_loads' else self.white
-            self.text('No loads', 136, 309, ink)
-            self.draw.rectangle((69, 303, 81, 315), outline=ink)
+            left, _, right, _ = self.boxes['no_loads']
+            x, label = (left + 6, (left + right) // 2 + 9) if 'player' in self.boxes else (69, 136)
+            self.text('No loads', label, 309, ink)
+            self.draw.rectangle((x, 303, x + 12, 315), outline=ink)
             if page.uninterrupted:
-                self.draw.line(((71, 308), (76, 313), (81, 305)), fill=self.gold, width=2)
+                self.draw.line(((x + 2, 308), (x + 7, 313), (x + 12, 305)), fill=self.gold, width=2)
         elif page.profile.modes:
             self.diamond(57, 309, self.gold, 3)
             self.text(MODES[page.mode], 71, 309, self.muted, 'left', 131)

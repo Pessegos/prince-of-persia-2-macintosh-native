@@ -239,7 +239,9 @@ class StatisticsPage:
         elif item == 'progress':
             from pop2.progress_page import ProgressPage
 
-            self.detail, self.panel, self.focus = 'progress', ProgressPage(self.wins), 'chart'
+            roster = recorded_wins(hall.history) if self.uninterrupted else self.wins
+            self.panel = ProgressPage(self.wins, roster=roster)
+            self.detail, self.focus = 'progress', 'chart'
         elif item == 'activity':
             self.detail, self.focus = 'level_activity', 'opponents'
         elif item == 'deaths':

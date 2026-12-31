@@ -4,10 +4,63 @@ from pop2.campaign_timer import format_time
 from pop2.hall_view import date_label
 from pop2.menu_theme import c
 from pop2.progress_page import LEFT, RIGHT, TOP, BOTTOM, PLOT_TOP
-from pop2.statistics_view import mean_time, plural
+from pop2.statistics_view import BACK, MIDDLE, MODE, mean_time, plural
 
 
 CHART = (48, 62, 464, BOTTOM + 12)
+COMPACT_FOOTER = {
+    'player': (48, 294, 162, 325),
+    'no_loads': (168, 294, 271, 325),
+    'metric': (277, 294, 402, 325),
+    'back': (408, 294, 464, 325),
+}
+
+
+def progress_controls(page):
+    keys = page.controls
+    footer = COMPACT_FOOTER if 'player' in keys else {'no_loads': MODE, 'metric': MIDDLE, 'back': BACK}
+    for i, key in enumerate(keys):
+        if isinstance(key, int):
+            y = 93 + 26 * i
+            yield key, (48, y - 12, 464, y + 12)
+        elif key in ('previous', 'next'):
+            x = 48 if key == 'previous' else 433
+            yield key, (x, 33, x + 31, 59)
+        elif key == 'chart':
+            yield key, CHART
+        else:
+            yield key, footer[key]
+
+
+def draw_players(view, panel):
+    view.title('Filter by player', radius=154)
+    for key, step in (('previous', -1), ('next', 1)):
+        if key in view.boxes:
+            view.arrow_button(key, step)
+    view.text('Name', 77, 69, view.muted, 'left')
+    view.text('Runs (no loads)' if view.page.uninterrupted else 'Runs', 453, 69, view.muted, 'right')
+    view.draw.line((48, 79, 464, 79), fill=c('#626262'))
+    for row, key in enumerate([0, *panel.player_rows]):
+        left, top, right, bottom = view.boxes[key]
+        y = top + 12
+        name, count = 'All players', len(view.page.wins)
+        if key:
+            win = panel.players[key - 1]
+            name, count = win.name, panel.counts[win.player]
+        focused = key == view.page.focus
+        if focused or row % 2 == 0:
+            view.draw.rectangle((left, top, right, bottom), fill=c('#303030' if focused else '#1c1c1c'))
+        if key == panel.player_index:
+            view.diamond(61, y, view.gold)
+        view.text(name, 77, y, view.gold if focused else view.white, 'left', 286)
+        view.text(f'{count:,}', 453, y, view.gold if focused else view.muted, 'right', 78)
+    if 'previous' in view.boxes or 'next' in view.boxes:
+        rows = panel.player_rows
+        label = f'Players {rows.start}-{rows.stop - 1} of {len(panel.players)}'
+    else:
+        label = plural(len(panel.players), 'player')
+    view.text(label, 55, 309, view.muted, 'left', 300)
+    view.button('back', 'Back')
 
 
 def difference(delta, deaths):
@@ -76,10 +129,15 @@ def plot(view, panel):
 
 
 def draw_progress(view, panel):
+    if panel.choosing:
+        draw_players(view, panel)
+        return
     n = len(panel.wins)
     view.title(plural(n, 'completed run') if n else 'Completed runs', radius=154)
     if not panel.wins:
-        view.message('No wins without loads', 'Clear No loads to see all ranked wins.')
+        hint = ('Clear No loads or choose another player.' if panel.selected_player
+                else 'Clear No loads to see all ranked wins.')
+        view.message('No wins without loads', hint)
         return
     if n > 1:
         view.arrow_button('previous', -1)

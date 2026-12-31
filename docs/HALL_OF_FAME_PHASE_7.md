@@ -87,7 +87,9 @@ without a usable position still belong in the level total.
 **Wins → Recorded wins → Progress** graphs finish times and deaths
 in chronological order. Each new record gets a gold diamond. The
 [chart](../pop2/progress_page.py) retains up to 21 points on screen
-and computes records over the entire filtered history. The cursor
+and computes records over the entire filtered history. With more than
+one local name, **All players** lets you narrow the graph to one
+player. This works alongside **No loads**. The cursor
 shows both exact values for a selected win. The graph opens on the latest
 win. Each selection after the first compares that run with the first
 and averages up to five eligible wins ending at the selection. Open a point

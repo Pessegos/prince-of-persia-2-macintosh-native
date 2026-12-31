@@ -1349,9 +1349,15 @@ Each point represents one completed game. The graph runs from your
 first win on the left to your latest on the right. Switch between
 **Finish time** and **Deaths**. Lower points mean faster finishes or
 fewer deaths. A gold diamond marks the first result or a new low
-among the eligible wins across all local names.
+among the runs on the graph.
 A tie keeps the earlier record. Deaths here come from the run clock,
 which counts a death when you retry.
+
+If several people play on the same computer, choose **All players**
+in the lower left and pick a name to see just that player's runs.
+The list shows how many runs match each name. Capitalization makes
+no difference. With only one name, the graph skips this button.
+Choose **All players** again to combine the results.
 
 Move the pointer across the line or use Left/Right to read a win's
 name, date, exact time and deaths. The wheel, shoulder buttons and
@@ -1361,8 +1367,9 @@ scale. The graph opens on your latest run. Select an earlier one to
 compare it with your first win and see your average at that point.
 For example, **Run 6 vs run 1** shows the change since your first win
 and **Average of runs 2-6** covers the five wins ending with run 6.
-The **No loads** filter is shared with Recorded wins. It renumbers
-the remaining runs and recalculates records and comparisons.
+The player filter applies only to this graph. **No loads** is shared
+with Recorded wins. Changing either filter renumbers the runs and
+recalculates records, averages and comparisons for the new selection.
 
 Click a point or the selected result above the graph, press Enter or
 use the controller's lower face button to open the full result.
@@ -1370,8 +1377,9 @@ use the controller's lower face button to open the full result.
 If you have the recording, you can watch it here too. **Back** retraces
 these steps to the same point, graph window, metric and filter.
 Use the **Finish time** or **Deaths** button to change the metric.
-The rank and personal comparison follow the graph's filter. Browsing
-leaves the Best times filter and your active race alone.
+In the full result, rank still includes other players and the personal
+comparison uses the name on the run. Both respect **No loads**.
+Browsing leaves the Best times filter and your active race alone.
 
 ### Ultimate Ghost
 
