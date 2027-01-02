@@ -58,6 +58,8 @@ jobs:
         run: python -m unittest -q tests.test_desktop_files tests.test_windows_distribution tests.test_clip_encoder
       - name: Animated launcher, desktop appearance and same-window return
         run: python -m unittest -q tests.test_harbour_launcher tests.test_launcher_display tests.test_launcher_theme
+      - name: Updating individual regions of Tk menu images
+        run: python -m unittest -q tests.test_tk_photo
       - name: Display menu, optional Slang installation and preset validation
         run: python -m unittest -q tests.test_shader_menu tests.test_slang_preset tests.test_slang_unix
       - name: Source launcher and the real MIDI renderer on this system

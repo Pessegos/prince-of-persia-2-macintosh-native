@@ -13,6 +13,19 @@ from pop2.window_controls import put_patch
 
 
 class PhotoWriteTests(unittest.TestCase):
+    @unittest.skipIf(sys.platform == 'win32', 'Unix Tk shared library')
+    def test_tk_90_reuses_the_loaded_library_but_unknown_versions_still_fall_back(self):
+        import _tkinter
+
+        with patch.object(tk_photo.ctypes, 'CDLL') as library:
+            for version in ('8.6', '9.0'):
+                interp = SimpleNamespace(getvar=lambda _key: version)
+                self.assertIs(tk_photo.tk_library(interp), library.return_value)
+                library.assert_called_once_with(_tkinter.__file__)
+                library.reset_mock()
+            self.assertIsNone(tk_photo.tk_library(SimpleNamespace(getvar=lambda _key: '10.0')))
+            library.assert_not_called()
+
     def setUp(self):
         self.root = tk.Tk()
         self.root.withdraw()

@@ -21,7 +21,7 @@ TK_PHOTO_COMPOSITE_SET = 1
 
 
 class PhotoBlock(ctypes.Structure):
-    """Tk_PhotoImageBlock, as tk.h declares it for Tk 8.6."""
+    """Tk_PhotoImageBlock, as tk.h declares it for Tk 8.6 and 9.0."""
     _fields_ = [('pixelPtr', ctypes.c_void_p), ('width', ctypes.c_int), ('height', ctypes.c_int),
                 ('pitch', ctypes.c_int), ('pixelSize', ctypes.c_int), ('offset', ctypes.c_int * 4)]
 
@@ -31,13 +31,16 @@ _writers = {}   # Tcl interpreter's address -> write(name, pixels, x, y), or Non
 
 def tk_library(interp):
     """Tk's library as this process loaded it for ``interp``, or None."""
-    if str(interp.getvar('tk_version')) != '8.6':
+    version = str(interp.getvar('tk_version'))
+    # Tk 9.0 retains the block layout and the int arguments of PhotoPutBlock.
+    # Keep the read-back probe below even on a known ABI.
+    if version not in ('8.6', '9.0'):
         return None
     if sys.platform == 'win32':
         kernel32 = ctypes.WinDLL('kernel32')
         kernel32.GetModuleHandleW.argtypes = (ctypes.c_wchar_p,)
         kernel32.GetModuleHandleW.restype = ctypes.c_void_p
-        for name in ('tk86t.dll', 'tk86.dll'):
+        for name in (('tk90.dll', 'tk90t.dll') if version == '9.0' else ('tk86t.dll', 'tk86.dll')):
             handle = kernel32.GetModuleHandleW(name)   # only one already loaded
             if handle:
                 return ctypes.CDLL(name, handle=handle)
