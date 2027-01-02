@@ -377,9 +377,9 @@ class HarbourTests(unittest.TestCase):
             ):
                 packaged_app.main(args)
                 main.assert_called_once_with(expected)
-                packaged_app.main(["--prepare", "--game=x.dsk"])
+                packaged_app.main([*args, "--prepare", "--game=x.dsk"])
                 prepare.assert_called_once_with(["--game=x.dsk"])
-                packaged_app.main(["--check-assets", "my install"])
+                packaged_app.main([*args, "--check-assets", "my install"])
                 worker.assert_called_once_with(["--check-assets", "my install"])
                 main.assert_called_once_with(expected)
 

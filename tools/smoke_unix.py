@@ -2,9 +2,8 @@
 
     python -m tools.smoke_unix rendered/linux/PoP2Mac-dev-linux-x86_64.tar.gz
 
-Extracts the archive to a temporary folder, then runs the packaged program's
-dependency/Tk check, its worker pool and native emulator checks, and renders a
-synthetic song with the bundled MIDI renderer.
+Extracts the archive to a temporary folder, exercises both desktop programs
+and checks the import workers, native emulators, shaders and MIDI renderer.
 """
 
 import argparse
@@ -124,7 +123,7 @@ def smoke(archive):
         if (report['launcher']['page'] != 'home' or report['smoke_test']['launcher'] != 'import'
                 or report['launcher']['project'] != report['smoke_test']['project']):
             raise RuntimeError('The two programs did not share the same installation')
-        for program in (executable, launcher) if not mac else (executable,):
+        for program in (executable, launcher):
             missing = run(program, '--check-assets', str(root))
             if not isinstance(missing, list) or not any('Prince.rsrc' in item for item in missing):
                 raise RuntimeError(f'Bad launcher validation response from {program.name}: {missing}')

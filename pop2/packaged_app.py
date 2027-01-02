@@ -171,22 +171,29 @@ def smoke_test():
 
 def smoke_launcher_entry():
     """Exercise the persistent program even on a machine without game files."""
-    import tkinter as tk
+    import os
 
+    from pop2.app_window import create_root
     from pop2.launcher.app import Launcher
+    from pop2.launcher.harbour import HALF_TURN, TICK
     from pop2.paths import PROJECT_DIR
     from pop2.preferences import load_preferences
 
-    root = tk.Tk()
+    if not os.environ.get('POP2_USER_DATA'):
+        raise RuntimeError('Test the launcher with a temporary POP2_USER_DATA directory')
+    root = create_root()
     root.withdraw()
     launcher = Launcher(PROJECT_DIR, root=root, returning=True)
     initial = launcher.desk.orbit.night
-    root.after(1000, launcher.action, 'theme')
-    root.after(1700, launcher.quit)
+    close = '::tk::mac::Quit' if root.tk.call('tk', 'windowingsystem') == 'aqua' else launcher.close_command
+    root.after(1100, launcher.action, 'theme')
+    root.after(1900 + round(HALF_TURN * TICK * 1000), root.tk.call, close)
     launcher.run()
     theme = 'day' if initial else 'night'
     if (launcher.page != 'home' or launcher.desk.motion or launcher.desk.orbit.night == initial
-            or load_preferences().launcher_theme != theme or not launcher.bed.available):
+            or load_preferences().launcher_theme != theme or not launcher.bed.available
+            or launcher.desk.slot != (0 if initial else HALF_TURN)
+            or launcher.bed.daylight != float(initial)):
         raise RuntimeError('Persistent launcher failed to return or change theme')
     print(json.dumps(dict(page=launcher.page, theme=theme, project=str(PROJECT_DIR))), flush=True)
 
@@ -246,6 +253,12 @@ def smoke_launcher_import(image):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    # The Finder companion passes this flag. The other desktops use the
+    # program's filename. Neither should turn helper commands into UI launches.
+    launcher = Path(sys.executable).stem.casefold() == 'pop2 launcher'
+    if argv[:1] == ['--launcher']:
+        launcher = True
+        argv = argv[1:]
     if argv == ['--export-video']:
         if sys.stdin is None or sys.stdout is None:
             return
@@ -304,14 +317,14 @@ def main(argv=None):
         print(json.dumps(smoke_shaders()), flush=True)
     elif argv == ['--smoke-test']:
         smoke_test()
+    elif launcher and argv == ['--smoke-launcher']:
+        smoke_launcher_entry()
     elif len(argv) == 2 and argv[0] == '--smoke-import':
         smoke_launcher_import(argv[1])
     else:
         import run_game
-        if Path(sys.executable).stem.casefold() == 'pop2 launcher' and '--launcher' not in argv:
+        if launcher and '--launcher' not in argv:
             argv = ['--launcher', *argv]
-        if argv == ['--launcher', '--smoke-launcher']:
-            return smoke_launcher_entry()
         try:
             run_game.main(argv)
         except (Exception, SystemExit) as error:
