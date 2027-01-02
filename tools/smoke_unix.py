@@ -16,6 +16,7 @@ import sys
 import tarfile
 import tempfile
 import wave
+from unittest.mock import patch
 
 import mido
 import numpy as np
@@ -101,10 +102,14 @@ def run(executable, *arguments):
 
 
 def smoke(archive):
-    from tools import build_slang_unix
+    from tools import build_slang_unix, build_unix
     from tools.extract_audio import render_midi
 
-    with tempfile.TemporaryDirectory() as name:
+    with (tempfile.TemporaryDirectory() as name,
+          patch.dict(os.environ, {'HOME': name, 'POP2_USER_DATA': str(Path(name) / 'profile'),
+                                  'SDL_AUDIODRIVER': 'dummy'})):
+        os.environ.pop('RECOMPLAUNCHER', None)
+        os.environ.pop('RECOMPLAUNCHER_DATA', None)
         root, executable, synth = extract(archive, name)
         mac = executable.parent.name == 'MacOS'
         info = json.loads((root / 'BUILD-INFO.json').read_text('utf-8'))
@@ -114,6 +119,16 @@ def smoke(archive):
         report['recomplauncher'] = {'program': launcher_program(root, executable),
                                     'prepare_without_image': prepare_without_image(executable)}
         report['smoke_test'] = run(executable, '--smoke-test')
+        launcher = build_unix.validate_launcher(root, mac=mac)
+        report['launcher'] = run(launcher, '--smoke-launcher')
+        if (report['launcher']['page'] != 'home' or report['smoke_test']['launcher'] != 'import'
+                or report['launcher']['project'] != report['smoke_test']['project']):
+            raise RuntimeError('The two programs did not share the same installation')
+        for program in (executable, launcher) if not mac else (executable,):
+            missing = run(program, '--check-assets', str(root))
+            if not isinstance(missing, list) or not any('Prince.rsrc' in item for item in missing):
+                raise RuntimeError(f'Bad launcher validation response from {program.name}: {missing}')
+        report['launcher']['background_validation'] = True
         report['shaders'] = run(executable, '--smoke-shaders')
         if (report['shaders'].get('abi') != [2, 5] or not report['shaders'].get('custom')
                 or set(report['shaders'].get('rendered', {})) != {'aperture', 'royale'}):

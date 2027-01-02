@@ -169,6 +169,28 @@ def smoke_test():
                           project=str(PROJECT_DIR))), flush=True)
 
 
+def smoke_launcher_entry():
+    """Exercise the persistent program even on a machine without game files."""
+    import tkinter as tk
+
+    from pop2.launcher.app import Launcher
+    from pop2.paths import PROJECT_DIR
+    from pop2.preferences import load_preferences
+
+    root = tk.Tk()
+    root.withdraw()
+    launcher = Launcher(PROJECT_DIR, root=root, returning=True)
+    initial = launcher.desk.orbit.night
+    root.after(1000, launcher.action, 'theme')
+    root.after(1700, launcher.quit)
+    launcher.run()
+    theme = 'day' if initial else 'night'
+    if (launcher.page != 'home' or launcher.desk.motion or launcher.desk.orbit.night == initial
+            or load_preferences().launcher_theme != theme or not launcher.bed.available):
+        raise RuntimeError('Persistent launcher failed to return or change theme')
+    print(json.dumps(dict(page=launcher.page, theme=theme, project=str(PROJECT_DIR))), flush=True)
+
+
 def smoke_launcher_import(image):
     """Cancel during scenery recovery, then use the same window and image."""
     import tkinter as tk
@@ -288,6 +310,8 @@ def main(argv=None):
         import run_game
         if Path(sys.executable).stem.casefold() == 'pop2 launcher' and '--launcher' not in argv:
             argv = ['--launcher', *argv]
+        if argv == ['--launcher', '--smoke-launcher']:
+            return smoke_launcher_entry()
         try:
             run_game.main(argv)
         except (Exception, SystemExit) as error:

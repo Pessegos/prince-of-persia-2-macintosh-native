@@ -13,6 +13,7 @@ import hashlib
 import json
 from pathlib import Path
 import platform
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -20,11 +21,12 @@ import tarfile
 import tempfile
 
 from tools import build_ffmpeg, build_slang, build_slang_unix
-from tools.build_windows import (DEPENDENCIES, FORBIDDEN_SUFFIXES, ROOT, SUPPORT_FILES, build_info,
-                                 copy_notices, validate_version)
+from tools.build_windows import (DEPENDENCIES, FORBIDDEN_SUFFIXES, LAUNCHER_MUSIC, ROOT, SUPPORT_FILES,
+                                 build_info, copy_notices, validate_version)
 
 
 RENDERER = ROOT / 'vendor/smssynth/smssynth'
+LAUNCHER = 'PoP2 Launcher'
 RENDERER_NOTICES = ('README.md', 'LICENSE-resource_dasm.txt')
 OPL_LIBRARY = ROOT / 'vendor/nuked-opl3' / ('libpop2opl.dylib' if sys.platform == 'darwin' else 'libpop2opl.so')
 OPL_NOTICES = ('README.md', 'LICENSE')
@@ -42,6 +44,53 @@ def target_name(version):
                                                           platform.machine().lower())
     system = 'macos' if sys.platform == 'darwin' else 'linux'
     return f'PoP2Mac-{version}-{system}-{machine}'
+
+
+def build_mac_launcher(game, destination):
+    """Make a second Finder entry beside the game without duplicating its runtime."""
+    app = destination / f'{LAUNCHER}.app'
+    contents = app / 'Contents'
+    binary = contents / 'MacOS' / LAUNCHER
+    binary.parent.mkdir(parents=True)
+    resources = contents / 'Resources'
+    resources.mkdir()
+    game_info = plistlib.loads((game / 'Contents/Info.plist').read_bytes())
+    icon = Path(game_info['CFBundleIconFile']).name
+    if not icon.endswith('.icns'):
+        icon += '.icns'
+    shutil.copy2(game / 'Contents/Resources' / icon, resources / icon)
+    info = {
+        'CFBundleName': LAUNCHER, 'CFBundleDisplayName': LAUNCHER,
+        'CFBundleExecutable': LAUNCHER, 'CFBundlePackageType': 'APPL',
+        'CFBundleIdentifier': game_info['CFBundleIdentifier'] + '.launcher',
+        'CFBundleIconFile': icon, 'NSHighResolutionCapable': True,
+        'CFBundleShortVersionString': game_info['CFBundleShortVersionString'],
+        'CFBundleInfoDictionaryVersion': '6.0',
+        'LSMinimumSystemVersion': game_info['LSMinimumSystemVersion'],
+    }
+    (contents / 'Info.plist').write_bytes(plistlib.dumps(info))
+    subprocess.run(['xcrun', 'clang', '-Os', '-fobjc-arc', '-arch', platform.machine(),
+                    '-mmacosx-version-min=' + info['LSMinimumSystemVersion'], '-framework', 'AppKit',
+                    str(ROOT / 'distribution/macos_launcher.m'), '-o', str(binary)], check=True)
+    subprocess.run(['codesign', '--force', '--sign', '-', '--timestamp=none', str(app)], check=True)
+
+
+def validate_launcher(root, *, mac):
+    """Check the desktop entry points after packaging and after extraction."""
+    if mac:
+        app = root / f'{LAUNCHER}.app'
+        program = app / 'Contents/MacOS' / LAUNCHER
+        data = root / 'PoP2Mac.app/Contents/Resources'
+        subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)], check=True)
+    else:
+        program = root / LAUNCHER
+        data = root / '_internal'
+    if not program.is_file() or program.is_symlink() or not program.stat().st_mode & 0o111:
+        raise ValueError(f'Missing or non-executable launcher: {program.name}')
+    for name in ('pop2/launcher/harbour.npz', *LAUNCHER_MUSIC):
+        if not (data / name).is_file() or (data / name).read_bytes() != (ROOT / name).read_bytes():
+            raise ValueError(f'Missing or changed launcher resource: {name}')
+    return program
 
 
 def validate_bundle(directory, executable, extras=None):
@@ -99,7 +148,7 @@ def build(version, output):
     info['mt32_sha256'] = hashlib.sha256(MT32_LIBRARY.read_bytes()).hexdigest()
     info_file = work / 'build-info.json'
     info_file.write_text(json.dumps(info, indent=2) + '\n', encoding='utf-8')
-    data = [(str(ROOT / name), str(Path(name).parent)) for name in SUPPORT_FILES]
+    data = [(str(ROOT / name), str(Path(name).parent)) for name in (*SUPPORT_FILES, *LAUNCHER_MUSIC)]
     data.append((str(info_file), '.'))
     mac = sys.platform == 'darwin'
     spec = work / 'PoP2Mac.spec'
@@ -160,6 +209,8 @@ if {mac!r}:
         staging.mkdir(parents=True)
         # ditto keeps the app's symlinks, permissions and signature intact.
         subprocess.run(['ditto', str(app), str(staging / 'PoP2Mac.app')], check=True)
+        build_mac_launcher(app, staging)
+        validate_launcher(staging, mac=True)
         for item in extras.iterdir():
             (shutil.copytree if item.is_dir() else shutil.copy2)(item, staging / item.name)
         archive = output / f'{name}.zip'
@@ -171,6 +222,10 @@ if {mac!r}:
         for item in extras.iterdir():
             (shutil.copytree if item.is_dir() else shutil.copy2)(item, folder / item.name)
         shutil.copy2(ROOT / 'pop2/icons/prince.png', folder / 'PoP2Mac.png')
+        # A symlink would be resolved by PyInstaller before sys.executable
+        # is inspected. Both real programs share the same _internal folder.
+        shutil.copy2(folder / 'PoP2Mac', folder / LAUNCHER)
+        validate_launcher(folder, mac=False)
         validate_bundle(folder, folder / 'PoP2Mac')
         archive = output / f'{name}.tar.gz'
         with tarfile.open(archive, 'w:gz') as target:

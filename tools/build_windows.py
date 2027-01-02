@@ -23,8 +23,7 @@ SUPPORT_FILES = ('pop2/cavern_retouch.json', 'pop2/cavern_retouch.png', 'pop2/de
                  'pop2/desert_retouch.png', 'pop2/lava_recess.json', 'pop2/rooftop_clouds.png',
                  'pop2/rooftop_curtain.png', 'pop2/save_quill.png', 'pop2/screenshot_lava.png',
                  'pop2/icons/prince.ico', 'pop2/icons/prince.png', 'pop2/launcher/harbour.npz')
-# Only the Windows desktop plays this score. Keep it out of the signed
-# import worker and the shared support list used by the Unix packages.
+# All three desktops use the same score. The signed import worker does not.
 LAUNCHER_MUSIC = ('pop2/launcher/music/Harbour.flac', 'pop2/launcher/music/Daylight.flac',
                   'pop2/launcher/music/CREDITS.txt')
 DEPENDENCIES = ('Pillow', 'pygame', 'mido', 'numpy', 'unicorn', 'moderngl', 'glcontext')
