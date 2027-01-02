@@ -6,6 +6,8 @@ job, so terminating the launcher alone would leave them running and writing
 into the staging directory that the parent is about to remove.
 """
 
+import os
+import signal
 import sys
 import time
 
@@ -36,8 +38,17 @@ def _children(kernel32, ctypes, wintypes):
 
 
 def terminate_tree(process, timeout=10):
-    """Terminate `process` and (on Windows) its descendants; wait for them to exit."""
+    """Terminate a Windows process tree or a private POSIX import group."""
     pid = getattr(process, 'pid', None)
+    if os.name == 'posix' and isinstance(pid, int):
+        try:
+            # Only a child created with start_new_session leads its own
+            # session. Never signal the launcher's group or the user's shell.
+            if process.poll() is None and os.getsid(pid) == pid:
+                os.killpg(pid, signal.SIGTERM)
+                return
+        except ProcessLookupError:
+            return
     root = getattr(process, '_handle', None)
     if sys.platform != 'win32' or not isinstance(pid, int) or not isinstance(root, int):
         process.terminate()

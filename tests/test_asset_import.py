@@ -46,6 +46,7 @@ class AssetImportProcessTests(unittest.TestCase):
                              subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS)
         else:
             self.assertNotIn('creationflags', launch.call_args.kwargs)
+            self.assertTrue(launch.call_args.kwargs['start_new_session'])
         self.assertIn('--progress-json', launch.call_args.args[0])
         self.assertIn('Cavern scenery: room 1/32', [call.args[0] for call in progress.call_args_list])
         self.assertEqual((self.project / 'assets/Prince.rsrc').read_bytes(), b'prepared resource')

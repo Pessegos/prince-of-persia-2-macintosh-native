@@ -148,6 +148,10 @@ class AssetImport:
                 # scenery pools compete for every core. Child processes inherit
                 # below-normal priority, including during interpreter startup.
                 options['creationflags'] = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS
+            else:
+                # Isolate all renderers and pool workers from the launcher's
+                # process group so cancellation can safely stop the whole job.
+                options['start_new_session'] = True
             with log.open('w', encoding='utf-8') as output:
                 output.write(f'Python: {sys.version}\n')
                 output.flush()
