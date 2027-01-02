@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+import gc
 import json
 from pathlib import Path
 import tempfile
@@ -13,6 +14,12 @@ from tests.test_mac_resources import hfs_image
 
 
 class AssetImportTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # A previous scene test may have left a Tk interpreter in a cycle.
+        # Collect it on the owner thread before starting the helper pool.
+        gc.collect()
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

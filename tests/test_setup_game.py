@@ -1,3 +1,4 @@
+import gc
 from pathlib import Path
 import tempfile
 import tkinter as tk
@@ -16,6 +17,12 @@ def hidden_root():
 
 class GameSetupTests(unittest.TestCase):
     """The game-files window, as hidden Tk widgets driven by direct calls."""
+
+    @classmethod
+    def tearDownClass(cls):
+        # Mocks can retain destroyed widgets in reference cycles. Release
+        # their Tcl interpreters here, before a worker can run the collector.
+        gc.collect()
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -36,6 +43,11 @@ class GameSetupTests(unittest.TestCase):
         with patch.object(setup_game, 'load_preferences', return_value=prefs):
             setup = setup_game.GameSetup(self.project, missing)
         self.addCleanup(self.destroy, setup)
+        # These tests call poll_import directly. A real timer can otherwise
+        # fire in a later test after its Tcl command has been deleted.
+        timer = patch.object(setup.root, 'after')
+        timer.start()
+        self.addCleanup(timer.stop)
         return setup
 
     @staticmethod
@@ -62,6 +74,7 @@ class GameSetupTests(unittest.TestCase):
             thread.return_value.start.side_effect = lambda: setup_game.import_files(
                 *thread.call_args.kwargs['args'])
             setup.choose()
+            setup.root.after.assert_called_once_with(50, setup.poll_import)
             setup.poll_import()
         return picker, importer
 
