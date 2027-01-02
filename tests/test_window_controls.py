@@ -13,7 +13,7 @@ from pop2.game_ui import VISIBLE_VIEWPORT, fit_viewport, viewport_point
 from pop2.game_menu import GameMenu
 from pop2.window_controls import WindowControls, alt_pressed, game_display, is_resume_key
 
-from tests.desktop import exclusive_desktop
+from tests.desktop import ALT_WITH_LOCK, exclusive_desktop
 
 
 class PresentationTests(unittest.TestCase):
@@ -427,7 +427,7 @@ class WindowCursorTests(unittest.TestCase):
 class CloseShortcutTests(unittest.TestCase):
     def test_alt_f4_closes_before_intro_pause_or_menu_input_filters(self):
         for mode in ("intro", "paused", "menu", "development", "gameplay"):
-            for state, held in ((0x20000, set()), (0x20008, set()), (0, {"Alt_L"}), (0, {"Alt_R"})):
+            for state, held in ((0x20000, set()), (ALT_WITH_LOCK, set()), (0, {"Alt_L"}), (0, {"Alt_R"})):
                 with self.subTest(mode=mode, state=state, held=held):
                     host = WindowControls()
                     host.root = Mock()
@@ -530,12 +530,17 @@ class ModifierKeyTests(unittest.TestCase):
         self.press('h', 8)
         self.press('q', 8)
         self.press('space', 8)
+        self.press('F4', 8)
+        self.press('F4', 0x18)
+        self.host.root.destroy.assert_not_called()
         self.host.apply_game_action.assert_not_called()
         self.host.finish_intro.assert_not_called()
         self.press('h', 16)
         self.host.apply_game_action.assert_called_once_with('hall')
         self.press('F8', 0x40)
         self.host.capture_screenshot.assert_called_once_with()
+        self.press('F4', 0x50)
+        self.host.root.destroy.assert_called_once_with()
 
     @patch('sys.platform', 'darwin')
     def test_mac_option_letter_tracks_the_layout_and_release_after_option(self):

@@ -55,7 +55,9 @@ def aqua_event(event, held, *, pressed, text=False):
     """Match key-up even when a modifier or the open menu changed first."""
     event = copy(event)
     # Mod4 is Fn here. In particular a Mac keyboard can require Fn for F8.
-    event.state = getattr(event, 'state', 0) & ~0x40
+    event.state = getattr(event, 'state', 0)
+    if event.keysym.startswith('F') and event.keysym[1:].isdigit():
+        event.state &= ~0x40
     if pressed and event.state & 8:
         if not text or event.keysym.lower() not in ('a', 'c', 'v', 'x'):
             return None  # Command belongs to the system.

@@ -1028,7 +1028,7 @@ class HiddenLauncherTests(unittest.TestCase):
                     self.assertEqual(root.winfo_children(), [])
                     self.assertNotIn(game_timer, game._pending_timers())
                     self.assertIn(outside, game._pending_timers())
-                    self.assertFalse(root.bind("<Alt-Return>"))
+                    self.assertFalse(root.bind("<Option-Return>" if app.sys.platform == 'darwin' else "<Alt-Return>"))
                     self.assertFalse(root.bind_class("DevelopmentInput", "<KeyPress>"))
                     self.window = app.Launcher(self.project, root=root, returning=True)
                     self.assertEqual(

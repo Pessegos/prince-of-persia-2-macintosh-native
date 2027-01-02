@@ -18,9 +18,14 @@ is a resource cost, not a desktop requirement, and is not marked either.
 """
 
 import os
+import sys
 import unittest
 
 SHARED_DESKTOP = os.environ.get("POP2_SHARED_DESKTOP") == "1"
+
+# A real Alt shortcut with a lock on. Aqua's Mod1 means Command, so use
+# Option + Caps Lock there. Windows and X11 have a Num Lock modifier.
+ALT_WITH_LOCK = {'darwin': 0x12, 'win32': 0x20008}.get(sys.platform, 0x18)
 
 # (module, class, test) of every test marked below, for the exclusive run.
 EXCLUSIVE = []

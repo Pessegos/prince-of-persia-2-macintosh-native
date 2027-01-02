@@ -8,6 +8,7 @@ from PIL import Image
 
 from pop2.game_ui import PLAYFIELD_VIEWPORT, DevelopmentMenu, fit_viewport, viewport_point
 from pop2.screenshots import ScreenshotSettings
+from tests.desktop import ALT_WITH_LOCK
 
 
 SCREENS = ("Room 1", "Room 2", "Room 3", "Room 4", "Room 5", "Room 6", "Room 7", "Room 11")
@@ -387,7 +388,7 @@ class MenuSceneTests(unittest.TestCase):
         scene.root.configure(cursor="none")
         scene.open_dev_mode()
         self.assertEqual(str(scene.root.cget("cursor")), "")
-        for modifier in (0x20000, 0x20008):
+        for modifier in (0x20000, ALT_WITH_LOCK):
             self.assertIsNone(scene.dev_key_press(self.event("Return", state=modifier)))
             scene.dev_key_release(self.event("Return"))
         scene.close_dev_mode()
@@ -500,7 +501,7 @@ class MenuSceneTests(unittest.TestCase):
     def test_system_shortcuts_do_not_resume_but_shifted_text_does(self):
         scene = self.scene
         scene.set_paused(True)
-        for key, state in (("Tab", 0x20008), ("Tab", 0x20000), ("a", 0x4), ("d", 0x40)):
+        for key, state in (("Tab", ALT_WITH_LOCK), ("Tab", 0x20000), ("a", 0x4), ("d", 0x40)):
             with self.subTest(key=key, state=state):
                 event = self.event(key, state)
                 self.assertEqual(scene.dev_key_press(event), "break")

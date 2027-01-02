@@ -13,6 +13,7 @@ from pop2.render_opening import load_resource_file, ROOM_HEIGHT
 from pop2.terrain import floor_contact_x
 import tests.test_terrain as terrain_tests
 from tests.test_audio import TimedPlayback
+from tests.desktop import ALT_WITH_LOCK
 
 
 class RebirthRulesTests(unittest.TestCase):
@@ -550,7 +551,7 @@ class RebirthSceneTests(unittest.TestCase):
             close()
             scene.dev_key_release(self.event(key))
         for key, modifier in (("Alt_L", 0),
-                              ("Return", 0x20008), ("Return", 0x20000)):
+                              ("Return", ALT_WITH_LOCK), ("Return", 0x20000)):
             self.assertIsNone(scene.dev_key_press(self.event(key, modifier)))
             self.assertFalse(scene.combat.player.alive)
             scene.dev_key_release(self.event(key))
