@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import time
 from types import SimpleNamespace
 import unittest
@@ -291,7 +292,10 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
             with patch('tkinter.filedialog.asksaveasfilename', return_value=str(wrong)) as choose:
                 self.click('save_video')
             self.assertEqual(choose.call_args.kwargs['defaultextension'], suffix)
-            self.assertEqual([mask for _, mask in choose.call_args.kwargs['filetypes']], ['*' + suffix])
+            expected = '*' + suffix
+            if sys.platform.startswith('linux'):
+                expected += ' *.[mM][pP]4' if binary else ' *.[aA][vV][iI]'
+            self.assertEqual([mask for _, mask in choose.call_args.kwargs['filetypes']], [expected])
             self.assertIn(f'Choose a file ending in {suffix}', self.labels())
             self.assertFalse(self.scene.video_exports.jobs)
             self.key('Escape')

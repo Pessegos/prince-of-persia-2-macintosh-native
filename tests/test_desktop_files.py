@@ -55,6 +55,8 @@ class DesktopFilesTests(unittest.TestCase):
         for pattern, examples in (
                 ('*.zip *.iso *.exe *.dat', ('PRINCECD.ISO', 'PRINCE.EXE', 'POP2.ZiP', 'MIDI.DAT')),
                 ('*.p2r', ('Run.P2R', 'R.P2r', 'run.p2r')),
+                ('*.mp4', ('Video.MP4', 'Clip.Mp4')),
+                ('*.avi', ('Video.AVI', 'Run.avi')),
                 ('*.slangp', ('CRT.SLANGP', 'Custom.SlangP'))):
             with patch.object(sys, 'platform', 'linux'):
                 _, folded = file_filter('Filter', pattern)

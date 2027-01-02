@@ -2425,7 +2425,7 @@ class WindowControls(InputRouting):
         self.replay_dialog_active = True
         try:
             extension = '.mp4' if panel.mp4 else '.avi'
-            types = [('MP4 video', '*.mp4')] if panel.mp4 else [('AVI video', '*.avi')]
+            types = [file_filter('MP4 video' if panel.mp4 else 'AVI video', '*' + extension)]
             directory = getattr(self, 'clip_folder', Path.home() / 'Videos')
             level = viewer.track.section_at(panel.start).number
             name = 'PoP2 - Full run' if panel.full else f'PoP2 - Level {level} - {panel.start // 60}s'
