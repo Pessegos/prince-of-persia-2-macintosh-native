@@ -1,1 +1,1 @@
-"""The animated harbour, first-run importer and persistent Windows launcher."""
+"""The animated harbour, first-run importer and persistent launcher."""

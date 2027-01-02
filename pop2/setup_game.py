@@ -20,6 +20,7 @@ import webbrowser
 
 from pop2.app_window import create_root
 from pop2.asset_import import STAGES, AssetImport, ImportCancelled, ImportFailed, overall, stage_progress
+from pop2.child_process import external_environment
 from pop2.import_advice import ISSUES_URL, describe_missing, os_problem, preflight, problem
 from pop2.preferences import load_preferences, remember
 
@@ -67,12 +68,20 @@ def _same_file(first, second):
     return os.path.normcase(os.path.abspath(first)) == os.path.normcase(os.path.abspath(second))
 
 
+def image_filetypes():
+    label, patterns = IMAGE_TYPES
+    if sys.platform.startswith('linux'):
+        # Tk's X11 chooser uses case-sensitive globs, including for PRINCECD.ISO.
+        patterns = ''.join(f'[{c}{c.upper()}]' if c.isalpha() else c for c in patterns)
+    return (label, patterns), ("All files", "*")
+
+
 def open_file(path):
     if sys.platform == 'win32':
         os.startfile(str(path))
     else:
         subprocess.Popen(['open' if sys.platform == 'darwin' else 'xdg-open', str(path)],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=external_environment())
 
 
 class GameSetup:
@@ -289,7 +298,7 @@ class GameSetup:
         image_path = filedialog.askopenfilename(
             parent=self.root,
             title="Select your Macintosh Prince of Persia 2 game image",
-            filetypes=(IMAGE_TYPES, ("All files", "*.*")),
+            filetypes=image_filetypes(),
             **({'initialdir': str(known.parent)} if known is not None else {}),
         )
         if not image_path:

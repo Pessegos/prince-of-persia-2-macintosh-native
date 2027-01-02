@@ -417,22 +417,24 @@ class InstallationTests(unittest.TestCase):
         launch.assert_called_once_with(True)
 
     def test_missing_assets_open_setup_before_launching(self):
+        root = object()
         with (
             patch.object(run_game, "dependency_errors", return_value=[]),
             patch.object(run_game, "installation_errors", return_value=[]),
             patch.object(run_game, "missing_assets", return_value=["Kid.rsrc"]),
-            patch.object(run_game, "setup_game", return_value=True) as setup,
+            patch("pop2.launcher.app.Launcher") as setup,
             patch.object(run_game, "launch_game") as launch,
         ):
+            setup.return_value.run.return_value = root
             run_game.main([])
         setup.assert_called_once_with(run_game.PROJECT, ["Kid.rsrc"])
-        launch.assert_called_once_with(False)
+        launch.assert_called_once_with(False, root=root)
 
     def test_cancelled_setup_does_not_launch_or_exit_with_an_error(self):
         with (
             patch.object(run_game, "dependency_errors", return_value=[]),
             patch.object(run_game, "missing_assets", return_value=["Kid.rsrc"]),
-            patch.object(run_game, "setup_game", return_value=False),
+            patch.object(run_game, "setup_game", return_value=None),
             patch.object(run_game, "launch_game") as launch,
         ):
             run_game.main([])

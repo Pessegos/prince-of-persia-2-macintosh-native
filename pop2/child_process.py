@@ -45,3 +45,15 @@ def worker_environment():
             if name.startswith(('_PYI_', 'PYINSTALLER_')):
                 del environment[name]
     return environment
+
+
+def external_environment():
+    """Run desktop utilities and FFmpeg with the host's shared libraries."""
+    env = worker_environment()
+    if getattr(sys, 'frozen', False) and sys.platform.startswith('linux'):
+        original = env.pop('LD_LIBRARY_PATH_ORIG', None)
+        if original is None:
+            env.pop('LD_LIBRARY_PATH', None)
+        else:
+            env['LD_LIBRARY_PATH'] = original
+    return env

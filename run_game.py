@@ -245,20 +245,16 @@ def launch_game(peaceful, root=None, *, return_to_launcher=False):
 
 
 def setup_game(project, missing=()):
-    """Return a live launcher root on Play, True for legacy setup, or false on quit."""
-    if sys.platform == 'win32':
-        from pop2.launcher.app import Launcher
+    """Hand the launcher's live window to the game on Play, or return None on quit."""
+    from pop2.launcher.app import Launcher
 
-        return Launcher(project, missing).run()
-    from pop2.setup_game import setup_game as import_game_files
-
-    return import_game_files(project, missing)
+    return Launcher(project, missing).run()
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--launcher", action="store_true",
-                        help="Show the harbour launcher even when the game is installed")
+                        help="Show the launcher even after setup and return to it after play")
     parser.add_argument(
         "--peaceful", action="store_true", help="Disable guards for terrain testing"
     )
@@ -310,11 +306,9 @@ def _start(args, parser, missing):
         return
     root = None
     if missing:
-        result = setup_game(PROJECT, missing)
-        if not result:
+        root = setup_game(PROJECT, missing)
+        if root is None:
             return
-        if result is not True:
-            root = result
         missing = None
     errors = installation_errors(missing=missing)
     if errors:

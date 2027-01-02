@@ -6,13 +6,12 @@ from math import gcd
 import os
 from pathlib import Path
 import shutil
-import sys
 from tempfile import TemporaryDirectory
 
 from PIL import Image
 
 from pop2.campaign_timer import TICKS_PER_SECOND
-from pop2.child_process import worker_environment
+from pop2.child_process import external_environment
 from pop2.clip_audio import MAX_TICKS, mix_effects
 from pop2.clip_settings import Settings
 from pop2.clip_avi import write_avi
@@ -37,15 +36,7 @@ def encoder():
 
 
 def encoder_environment():
-    """Keep PyInstaller's private libraries out of the FFmpeg process."""
-    env = worker_environment()
-    if getattr(sys, 'frozen', False) and sys.platform.startswith('linux'):
-        original = env.pop('LD_LIBRARY_PATH_ORIG', None)
-        if original is None:
-            env.pop('LD_LIBRARY_PATH', None)
-        else:
-            env['LD_LIBRARY_PATH'] = original
-    return env
+    return external_environment()
 
 
 def spans(track, start, stop, *, full=False):

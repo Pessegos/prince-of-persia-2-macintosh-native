@@ -18,7 +18,7 @@ from pop2.app_window import create_root
 from pop2.asset_import import AssetImport, overall
 from pop2.import_advice import REPOSITORY_URL, preflight, problem
 from pop2.preferences import load_preferences, remember
-from pop2.setup_game import IMAGE_TYPES, import_files, open_file
+from pop2.setup_game import image_filetypes, import_files, open_file
 
 from . import panels, transfer
 from .bed import Bed
@@ -26,6 +26,7 @@ from .desktop import MENU_BAR, Desktop
 from .display import work_area
 from .harbour import NEAREST, TIDE
 from .sounds import Sounds
+from .theme import system_theme
 
 
 def allow_maximize(root, enabled):
@@ -40,23 +41,6 @@ def allow_maximize(root, enabled):
     style = user.GetWindowLongW(hwnd, -16)  # GWL_STYLE
     maximize = 0x10000  # WS_MAXIMIZEBOX
     user.SetWindowLongW(hwnd, -16, style | maximize if enabled else style & ~maximize)
-
-
-def system_theme():
-    if sys.platform == "win32":
-        import winreg
-
-        try:
-            path = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
-                return (
-                    "day"
-                    if winreg.QueryValueEx(key, "AppsUseLightTheme")[0]
-                    else "night"
-                )
-        except OSError:
-            pass
-    return "night"
 
 
 def build_label(project):
@@ -277,7 +261,7 @@ class Launcher:
         image = filedialog.askopenfilename(
             parent=self.root,
             title="Select your Macintosh Prince of Persia 2 game image",
-            filetypes=(IMAGE_TYPES, ("All files", "*.*")),
+            filetypes=image_filetypes(),
             **options,
         )
         if image:

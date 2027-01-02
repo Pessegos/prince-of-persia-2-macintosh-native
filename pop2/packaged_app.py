@@ -97,35 +97,34 @@ def smoke_test():
     levels = []
     audio = None
     try:
-        if sys.platform == 'win32':
-            from pop2.launcher.app import Launcher
+        from pop2.launcher.app import Launcher
 
-            launcher = Launcher(PROJECT_DIR, missing, root=root)
-            if missing:
-                try:
-                    # Check the frozen SDL decoder and the packaged pair
-                    # before importing anything from the game disk.
-                    bed = launcher.bed
-                    if bed.loading is not None:
-                        bed.loading.result(timeout=10)
-                    bed.start = 0
-                    bed.paint(False)
-                    if (not all(c is not None and c.get_busy() for c in (bed.channel, bed.day_channel))
-                            or bed.clip.get_length() != 108):
-                        raise RuntimeError('Fresh launcher could not play both music mixes')
-                finally:
-                    launcher.quit()
-                    launcher.run()
-                    root = None
-                if launcher.page != 'setup':
-                    raise RuntimeError('Fresh launcher did not offer import')
-            else:
-                window_id = root.winfo_id()
-                root.after_idle(launcher.action, 'play')
-                timeout = root.after(10000, launcher.quit)
-                if launcher.run() is not root:
-                    raise RuntimeError('Play Game did not transfer its window')
-                root.after_cancel(timeout)
+        launcher = Launcher(PROJECT_DIR, missing, root=root)
+        if missing:
+            try:
+                # Check the frozen SDL decoder and the packaged pair
+                # before importing anything from the game disk.
+                bed = launcher.bed
+                if bed.loading is not None:
+                    bed.loading.result(timeout=10)
+                bed.start = 0
+                bed.paint(False)
+                if (not all(c is not None and c.get_busy() for c in (bed.channel, bed.day_channel))
+                        or bed.clip.get_length() != 108):
+                    raise RuntimeError('Fresh launcher could not play both music mixes')
+            finally:
+                launcher.quit()
+                launcher.run()
+                root = None
+            if launcher.page != 'setup':
+                raise RuntimeError('Fresh launcher did not offer import')
+        else:
+            window_id = root.winfo_id()
+            root.after_idle(launcher.action, 'play')
+            timeout = root.after(10000, launcher.quit)
+            if launcher.run() is not root:
+                raise RuntimeError('Play Game did not transfer its window')
+            root.after_cancel(timeout)
         if not missing:
             from pop2.audio import AudioEngine
             from pop2.scene_prototype import ScenePrototype
@@ -144,29 +143,29 @@ def smoke_test():
                 if scene.native_viewport.getbbox() is None:
                     raise RuntimeError(f'Level {number} is blank')
                 levels.append(number)
-            if sys.platform == 'win32':
-                # The hidden smoke run must never advertise a game on Discord.
-                scene.discord_presence = 'off'
-                root.after(0, scene.exit_game)
-                scene.run_from_launcher()
-                audio.close()
-                audio = None
-                if scene.presence.scene is not None or scene.career is not None:
-                    raise RuntimeError('Game session still active on return to launcher')
-                if root.winfo_id() != window_id or root.winfo_children():
-                    raise RuntimeError('Game did not release its launcher window')
-                harbour = Launcher(PROJECT_DIR, root=root, returning=True)
-                root.after(1100, harbour.quit)
-                harbour.run()
-                root = None  # Quitting the launcher owns final destruction.
-                if harbour.page != 'home' or harbour.desk.motion:
-                    raise RuntimeError('Game did not return to the launcher')
+            # The hidden smoke run must never advertise a game on Discord.
+            scene.discord_presence = 'off'
+            root.after(0, scene.exit_game)
+            scene.run_from_launcher()
+            audio.close()
+            audio = None
+            if scene.presence.scene is not None or scene.career is not None:
+                raise RuntimeError('Game session still active on return to launcher')
+            if root.winfo_id() != window_id or root.winfo_children():
+                raise RuntimeError('Game did not release its launcher window')
+            harbour = Launcher(PROJECT_DIR, root=root, returning=True)
+            root.after(1100, harbour.quit)
+            harbour.run()
+            root = None  # Quitting the launcher owns final destruction.
+            if harbour.page != 'home' or harbour.desk.motion:
+                raise RuntimeError('Game did not return to the launcher')
     finally:
         if audio is not None:
             audio.close()
         if root is not None:
             root.destroy()
     print(json.dumps(dict(dependencies=True, support_art=True, tk=True, levels=levels, mp4=clip,
+                          launcher='import' if missing else 'play-and-return',
                           project=str(PROJECT_DIR))), flush=True)
 
 
@@ -223,58 +222,6 @@ def smoke_launcher_import(image):
     print(json.dumps(dict(import_seconds=times)), flush=True)
 
 
-def smoke_import(image):
-    """Test real first-run UI cancellation and completion without showing it."""
-    import tkinter as tk
-    from tkinter import filedialog
-    from time import monotonic
-    from pop2.paths import PROJECT_DIR
-    from pop2.setup_game import GameSetup
-
-    original_root, original_picker = tk.Tk, filedialog.askopenfilename
-    times = {}
-    try:
-        filedialog.askopenfilename = lambda **_kwargs: image
-        for cancel in (True, False):
-            root = original_root()
-            root.withdraw()
-            tk.Tk = lambda: root
-            setup = GameSetup(PROJECT_DIR)
-            started = monotonic()
-            cancelling = False
-            failure = ''
-
-            def progress(*_args):
-                nonlocal cancelling
-                if cancel and setup.status.get().startswith('Cavern scenery:') and not cancelling:
-                    cancelling = True
-                    root.after_idle(setup.close)
-
-            setup.status.trace_add('write', progress)
-            def check_error():
-                nonlocal failure
-                if not setup.importing and not setup.completed and not cancelling:
-                    failure = setup.status.get()
-                    setup.close()
-                else:
-                    root.after(100, check_error)
-
-            root.after_idle(setup.choose)
-            root.after(100, check_error)
-            completed = setup.run()
-            if failure:
-                raise RuntimeError(f'Frozen import failed: {failure}')
-            if completed != (not cancel) or setup.task.process is not None:
-                raise RuntimeError('Frozen first-run import did not finish/stop correctly')
-            if cancel and (not cancelling or list((PROJECT_DIR / 'assets').iterdir())):
-                raise RuntimeError(f'Cancelled={cancelling}; remaining files: '
-                                   f'{list((PROJECT_DIR / "assets").iterdir())}')
-            times['cancel' if cancel else 'complete'] = round(monotonic() - started, 2)
-    finally:
-        tk.Tk, filedialog.askopenfilename = original_root, original_picker
-    print(json.dumps(dict(import_seconds=times)), flush=True)
-
-
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv == ['--export-video']:
@@ -309,7 +256,7 @@ def main(argv=None):
     else:
         sys.stdout.reconfigure(encoding='utf-8', line_buffering=True)
 
-    if argv[:1] in (['--import-assets'], ['--warm-map-cache'], ['--prepare-dos-music'], ['--smoke-pool'],
+    if argv[:1] in (['--import-assets'], ['--check-assets'], ['--warm-map-cache'], ['--prepare-dos-music'], ['--smoke-pool'],
                     ['--smoke-native']):
         if getattr(sys, 'frozen', False) and sys.platform == 'win32':
             import subprocess
@@ -336,13 +283,10 @@ def main(argv=None):
     elif argv == ['--smoke-test']:
         smoke_test()
     elif len(argv) == 2 and argv[0] == '--smoke-import':
-        if sys.platform == 'win32':
-            smoke_launcher_import(argv[1])
-        else:
-            smoke_import(argv[1])
+        smoke_launcher_import(argv[1])
     else:
         import run_game
-        if sys.platform == 'win32' and Path(sys.executable).stem.casefold() == 'pop2 launcher':
+        if Path(sys.executable).stem.casefold() == 'pop2 launcher' and '--launcher' not in argv:
             argv = ['--launcher', *argv]
         try:
             run_game.main(argv)

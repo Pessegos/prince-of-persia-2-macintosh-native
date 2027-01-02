@@ -1,5 +1,7 @@
 """Launcher pages and their logical hit rectangles."""
 
+import sys
+
 import numpy as np
 from pop2.import_advice import PROBLEMS
 from . import widgets as ui
@@ -159,7 +161,8 @@ def about(c, portrait, version, lit):
         c[116 + j, MID - 2 + abs(j) : MID + 3 - abs(j)] = I["accent"]
     ui.text(c, 260, 126, "Original game", "muted")
     ui.text(c, 455, 126, "Jordan Mechner", "text", anchor="r")
-    ui.text(c, 260, 140, "Windows port", "muted")
+    platform = {"win32": "Windows", "darwin": "macOS"}.get(sys.platform, "Linux")
+    ui.text(c, 260, 140, f"{platform} port", "muted")
     link = "Pessegos"
     x = 456 - ui.pf.width(ui.pf.SMALL, link)
     if lit:

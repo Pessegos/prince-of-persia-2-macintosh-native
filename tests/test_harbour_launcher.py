@@ -1,4 +1,4 @@
-"""The harbour and the Windows entry points, including hidden Tk input."""
+"""The harbour and the desktop entry points, including hidden Tk input."""
 
 from pathlib import Path
 from queue import Queue
@@ -358,20 +358,40 @@ class HarbourTests(unittest.TestCase):
         self.assertTrue(panels.fit(image.name, 46, True).endswith(".hfs"))
 
     def test_two_executables_and_headless_commands(self):
-        for name, expected in [
-            ("PoP2Mac.exe", []),
-            ("PoP2 Launcher.exe", ["--launcher"]),
+        for system, name, args, expected in [
+            ("win32", "PoP2Mac.exe", [], []),
+            ("win32", "PoP2 Launcher.exe", [], ["--launcher"]),
+            ("linux", "PoP2Mac", [], []),
+            ("linux", "PoP2 Launcher", [], ["--launcher"]),
+            ("linux", "PoP2 Launcher", ["--launcher"], ["--launcher"]),
+            ("darwin", "PoP2Mac", [], []),
+            ("darwin", "PoP2Mac", ["--launcher"], ["--launcher"]),
         ]:
             with (
+                self.subTest(system=system, executable=name, args=args),
                 patch.object(packaged_app.sys, "executable", name),
-                patch.object(packaged_app.sys, "platform", "win32"),
+                patch.object(packaged_app.sys, "platform", system),
                 patch("run_game.main") as main,
                 patch("pop2.prepare_game.prepare", return_value=0) as prepare,
+                patch("pop2.worker_app.main") as worker,
             ):
-                packaged_app.main([])
+                packaged_app.main(args)
                 main.assert_called_once_with(expected)
                 packaged_app.main(["--prepare", "--game=x.dsk"])
                 prepare.assert_called_once_with(["--game=x.dsk"])
+                packaged_app.main(["--check-assets", "my install"])
+                worker.assert_called_once_with(["--check-assets", "my install"])
+                main.assert_called_once_with(expected)
+
+    def test_x11_chooser_accepts_mixed_case_images(self):
+        interp = tk.Tcl()
+        with patch.object(app.sys, "platform", "linux"):
+            (_, patterns), _ = app.image_filetypes()
+        for name in ("PRINCECD.ISO", "pop2.hfs", "Prince.HfV", "backup.DsK", "IMG.img", "Game.DMG"):
+            self.assertTrue(any(interp.call("string", "match", pattern, name)
+                                for pattern in patterns.split()), name)
+        self.assertFalse(any(interp.call("string", "match", pattern, "game.zip")
+                             for pattern in patterns.split()))
 
     def test_installed_game_bypasses_launcher_unless_requested(self):
         with (
