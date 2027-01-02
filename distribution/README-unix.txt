@@ -14,11 +14,10 @@ Linux and Steam Deck
 macOS
   Requires macOS 13.3 or later. Choose the arm64 ZIP for Apple silicon or
   the x86_64 ZIP for Intel.
-  Unzip and move PoP2Mac.app to Applications. This build is not signed or
-  notarized by Apple, so macOS blocks the first launch. Either right-click
-  (Control-click) PoP2Mac.app > Open > Open, or allow it in System Settings >
-  Privacy & Security > Open Anyway. If macOS says the app is damaged, run in
-  Terminal:  xattr -dr com.apple.quarantine /Applications/PoP2Mac.app
+  Move PoP2Mac.app and PoP2 Launcher.app together into Applications.
+  Keep both apps in the same folder when updating. They are ad-hoc signed
+  and have no Apple notarization. If macOS blocks an app you trust, see
+  https://support.apple.com/en-us/102445 for Apple's first-open guidance.
   Imported files and diagnostics are kept in
   ~/Library/Application Support/PoP2Mac.
 
@@ -30,6 +29,12 @@ First launch
 
   You can safely cancel the import. If it gets interrupted, reopen the
   game so it can restore your previous files.
+
+After setup
+  Open PoP2Mac to go straight into the game. Open PoP2 Launcher to start
+  at the menu and return to it when you quit the game. Both use the same
+  imported files, saves and settings. On Steam Deck you can also add
+  --launcher to the launch options for PoP2Mac.
 
 Display filters
   In Display settings > External shader, try CRT Aperture or CRT Royale.

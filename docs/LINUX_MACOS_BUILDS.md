@@ -4,6 +4,18 @@ The game itself is the same Python code on every system. Windows-only
 behaviour (GDI fullscreen presenter, XInput names, window messages) is
 already behind `sys.platform` checks and falls back to the portable Tk path.
 
+## Launcher
+
+The launcher opens automatically for the first import. After that, `PoP2Mac`
+starts the game directly. Open `PoP2 Launcher` to see the menu every time and
+return to it in the same window when you quit playing. Both programs share
+the game files, settings and saves. From source, run `./Launch.sh --launcher`.
+
+The launcher uses the desktop appearance the first time and remembers your
+choice afterwards. **Use System Theme** in Settings reads it again. The two
+music mixes, artwork and credits are included in the download and work before
+you import a disk image.
+
 ## What differs from Windows
 
 - **MIDI renderer.** Windows uses the vendored `vendor/smssynth/smssynth.exe`
@@ -31,10 +43,10 @@ already behind `sys.platform` checks and falls back to the portable Tk path.
   if missing, using the C and C++ compilers respectively. Run the launcher
   again after updating an existing checkout. See [DOS music](DOS_AUDIO.md)
   for the game files and Roland ROMs.
-- **Packaged builds.** `tools/build_unix.py` makes one PyInstaller program that
-  also runs the import and cache workers (`--import-assets`,
-  `--warm-map-cache`, and `--prepare-dos-music` for the Sound page's MT-32
-  music); there is no separate signed interpreter as on Windows.
+- **Packaged builds.** On Linux the two executables share `_internal`. On macOS
+  the small Finder companion runs the game with `--launcher`. The same
+  PyInstaller runtime handles background import, validation, the map cache
+  and DOS music preparation on both systems.
 
 ## Building locally
 
@@ -61,6 +73,10 @@ package and verifies every output pixel. It then renders a synthetic
 picture through each bundled preset. Look for `shaders.custom` and two
 distinct hashes under `shaders.rendered` in the smoke report.
 
+The same check opens both programs with a temporary profile, verifies the
+import screen, both music channels, theme switching and the background
+file check. It also checks both app signatures on macOS.
+
 The hosted Mac runners use Apple's software renderer. Compiling Royale
 on the CPU can take many minutes. Only the offline package check allows
 this extra time. It exercises both presets at native size, resizes and
@@ -86,6 +102,8 @@ easiest to do in Desktop Mode. In Gaming Mode, Steam Input presents the Deck's
 controls as an Xbox-style controller, which the game already supports; if no
 layout is picked, choose a gamepad template. The game's Tk window opens at the
 Deck's 1280x800; Alt + Enter (or the F1 menu) toggles fullscreen.
+To start at the menu every time, add `--launcher` to the launch options for
+`PoP2Mac`, or add `PoP2 Launcher` to your library as a separate entry.
 
 ## macOS
 
@@ -93,14 +111,13 @@ The builds need macOS 13.3 (Ventura) or newer: the renderer uses C++
 `std::format`, whose floating-point support arrived in that release. There
 are separate Apple silicon (arm64) and Intel (x86_64) ZIPs.
 
-The app is ad-hoc signed by PyInstaller but not signed with an Apple Developer
-ID or notarized, so Gatekeeper blocks the first launch. Right-click the app >
-Open > Open, or use System Settings > Privacy & Security > Open Anyway. If
-macOS reports the app as damaged, remove the download quarantine:
+Move `PoP2Mac.app` and `PoP2 Launcher.app` together into Applications.
+Keep them side by side and update both from the same ZIP. The launcher
+looks for the game in its own folder. The game also works on its own.
 
-```sh
-xattr -dr com.apple.quarantine /Applications/PoP2Mac.app
-```
+Both apps are ad-hoc signed and have no Apple notarization. macOS may ask
+you to approve each one separately. If you trust the download, follow
+[Apple's first-open guidance](https://support.apple.com/en-us/102445).
 
 Inside an app bundle, imported files and diagnostics are kept in
 `~/Library/Application Support/PoP2Mac` (`pop2.paths.frozen_project_dir`),
@@ -139,6 +156,9 @@ RecompLauncher on macOS is new, so this path is not yet tried on a real Mac.
 - Linux (Ubuntu 24.04, X11 under Xvfb): the full test suite with imported game
   files, a complete import from the Macintosh disk image, the packaged build's
   import (including cancelling it), all 14 levels drawn, and the intro running.
-- macOS: only what CI checks (tests without game files, the app's dependency,
-  Tk, worker-pool, emulator and renderer checks). Not yet played on a real Mac.
+- On Ubuntu under Xvfb with Openbox, quitting a fullscreen or maximized game
+  returns to the same launcher window. A separate import check also covers
+  cancellation while the MIDI renderer is running.
+- On macOS, CI tests both Intel and Apple silicon without the original game
+  files. Playing the game with an imported image still needs a hands-on check.
 - Steam Deck: not yet tested on the device.
