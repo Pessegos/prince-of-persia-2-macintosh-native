@@ -198,6 +198,21 @@ class ApplicationIconTests(unittest.TestCase):
             self.assertEqual(source.subsample.call_args_list, [((8,),), ((16,),)])
             root.iconphoto.assert_called_once_with(True, *root._app_icon_images)
             root.iconbitmap.assert_not_called()
+            root.tk.call.assert_not_called()
+
+    def test_only_aqua_tk_installs_the_dock_quit_handler(self):
+        for system in ("aqua", "x11"):
+            with (self.subTest(tk=system),
+                  patch("pop2.app_window.sys.platform", "darwin"),
+                  patch("pop2.app_window.tk.Tk") as tk_root,
+                  patch("pop2.app_window.tk.PhotoImage"),
+                  patch("pop2.app_window.route_mac_quit") as route):
+                tk_root.return_value.tk.call.return_value = system
+                root = create_root()
+                if system == "aqua":
+                    route.assert_called_once_with(root)
+                else:
+                    route.assert_not_called()
 
     @unittest.skipUnless(sys.platform == "win32", "Windows window and taskbar icons")
     @exclusive_desktop('mapped native roots and their icons')

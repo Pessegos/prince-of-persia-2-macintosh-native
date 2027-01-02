@@ -48,7 +48,7 @@ def create_root():
 
     root = tk.Tk()
     root.report_callback_exception = log_callback_exception
-    if root.tk.call('tk', 'windowingsystem') == 'aqua':
+    if sys.platform == "darwin" and root.tk.call("tk", "windowingsystem") == "aqua":
         route_mac_quit(root)
     if sys.platform == "win32":
         icon = str(ICON_DIR / "prince.ico")
