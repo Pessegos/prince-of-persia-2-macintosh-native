@@ -109,16 +109,17 @@ def check_portable(root, executable, launcher, mac):
         # HOME still points into this smoke run's private temporary folder.
         os.environ.pop('POP2_USER_DATA', None)
         first = run(executable, '--smoke-test')
-    if Path(first['project']) != root.resolve():
+    if not first['portable'] or not Path(first['project']).samefile(root):
         raise RuntimeError('Portable import did not use the game directory')
     settings = Path('portable/preferences.json')
     theme = json.loads((root / settings).read_text('utf-8'))['launcher_theme']
     moved = root.rename(root.with_name('Moved game - Pérsia'))
-    # The persistent diagnostics command requires an explicit test profile.
-    with patch.dict(os.environ, {'POP2_USER_DATA': str(moved / 'portable')}):
+    # Validate the expected test location without overriding profile discovery.
+    with patch.dict(os.environ, {'POP2_SMOKE_PORTABLE_ROOT': str(moved)}):
+        os.environ.pop('POP2_USER_DATA', None)
         second = run(moved / relative, '--smoke-launcher')
     after = json.loads((moved / settings).read_text('utf-8'))['launcher_theme']
-    if (Path(second['project']) != moved.resolve() or after != second['theme']
+    if (not Path(second['project']).samefile(moved) or after != second['theme']
             or {theme, after} != {'day', 'night'}):
         raise RuntimeError('Portable launcher lost its installation or theme after moving')
     if mac:
@@ -145,6 +146,9 @@ def smoke(archive):
         report['recomplauncher'] = {'program': launcher_program(root, executable),
                                     'prepare_without_image': prepare_without_image(executable)}
         report['smoke_test'] = run(executable, '--smoke-test')
+        desktop = report['smoke_test']['desktop']
+        if mac and not (desktop['option_shortcuts'] and desktop['lock_indicators']):
+            raise RuntimeError(f'Mac keyboard services unavailable in the app: {desktop}')
         launcher = build_unix.validate_launcher(root, mac=mac)
         report['launcher'] = run(launcher, '--smoke-launcher')
         if (report['launcher']['page'] != 'home' or report['smoke_test']['launcher'] != 'import'

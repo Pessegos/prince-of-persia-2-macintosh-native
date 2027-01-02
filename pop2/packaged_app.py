@@ -70,7 +70,7 @@ def smoke_test():
     import tkinter as tk
     from PIL import Image
     from pop2.career_store import Batch, write_batch
-    from pop2.paths import PROJECT_DIR
+    from pop2.paths import PORTABLE, PROJECT_DIR
     from pop2.app_window import ICON_DIR
     import run_game
 
@@ -98,6 +98,13 @@ def smoke_test():
     audio = None
     try:
         from pop2.launcher.app import Launcher
+        from pop2.controls_page import lock_lights
+        from pop2.display_refresh import window_refresh_rate
+
+        desktop = dict(refresh_hz=window_refresh_rate(root), lock_indicators=lock_lights() is not None)
+        if sys.platform == 'darwin':
+            from pop2.mac_keyboard import shortcut_letter
+            desktop['option_shortcuts'] = any(shortcut_letter(v) for v in range(51))
 
         launcher = Launcher(PROJECT_DIR, missing, root=root)
         if missing:
@@ -166,7 +173,7 @@ def smoke_test():
             root.destroy()
     print(json.dumps(dict(dependencies=True, support_art=True, tk=True, levels=levels, mp4=clip,
                           launcher='import' if missing else 'play-and-return',
-                          project=str(PROJECT_DIR))), flush=True)
+                          project=str(PROJECT_DIR), portable=PORTABLE, desktop=desktop)), flush=True)
 
 
 def smoke_launcher_entry():
@@ -176,10 +183,11 @@ def smoke_launcher_entry():
     from pop2.app_window import create_root
     from pop2.launcher.app import Launcher
     from pop2.launcher.harbour import HALF_TURN, TICK
-    from pop2.paths import PROJECT_DIR
+    from pop2.paths import PORTABLE, PROJECT_DIR
     from pop2.preferences import load_preferences
 
-    if not os.environ.get('POP2_USER_DATA'):
+    expected = os.environ.get('POP2_SMOKE_PORTABLE_ROOT')
+    if not os.environ.get('POP2_USER_DATA') and not (PORTABLE and expected and PROJECT_DIR.samefile(expected)):
         raise RuntimeError('Test the launcher with a temporary POP2_USER_DATA directory')
     root = create_root()
     root.withdraw()
