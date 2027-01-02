@@ -319,10 +319,22 @@ class WindowScreenshotTests(unittest.TestCase):
             host.dev_key_press(event)
             capture.assert_called_once_with(include_ui=True)
             host.dev_key_release(event)
-            for modifier in (0x4, 0x40, 0x20000):
-                blocked = SimpleNamespace(keysym="F8", state=0x1 | modifier)
-                host.dev_key_press(blocked)
-                host.dev_key_release(blocked)
+            for platform, modifiers in (('win32', (0x4, 0x40, 0x20000)),
+                                        ('linux', (0x4, 0x40, 0x8)),
+                                        ('darwin', (0x4, 0x8, 0x10))):
+                with self.subTest(platform=platform), patch('sys.platform', platform):
+                    for modifier in modifiers:
+                        blocked = SimpleNamespace(keysym="F8", state=0x1 | modifier)
+                        host.dev_key_press(blocked)
+                        host.dev_key_release(blocked)
+                    capture.assert_called_once_with(include_ui=True)
+            # On Aqua Mod4 means Fn. It can be required to reach F8.
+            capture.reset_mock()
+            with patch('sys.platform', 'darwin'):
+                fn = SimpleNamespace(keysym='F8', state=0x41)
+                host.dev_key_press(fn)
+                host.dev_key_press(fn)
+                host.dev_key_release(fn)
             capture.assert_called_once_with(include_ui=True)
         self.assertIs(host.game_menu, menu)
         self.assertTrue(host.paused)
