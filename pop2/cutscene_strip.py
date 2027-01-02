@@ -108,7 +108,7 @@ class CutsceneStrip:
         for sequence, callback in (
                 ('<Button-1>', scene.dev_click), ('<Double-Button-1>', scene.dev_double_click),
                 ('<ButtonRelease-1>', scene.dev_release), ('<Motion>', scene.dev_hover),
-                ('<B1-Motion>', scene.dev_hover), ('<MouseWheel>', scene.dev_scroll),
+                ('<B1-Motion>', scene.dev_hover), ('<MouseWheel>', scene.mouse_wheel),
                 ('<Button-4>', scene.dev_scroll), ('<Button-5>', scene.dev_scroll)):
             self.canvas.bind(sequence, self.forward(callback))
         self.canvas.bind('<Leave>', self.leave)

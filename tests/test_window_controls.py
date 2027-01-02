@@ -453,6 +453,47 @@ class CloseShortcutTests(unittest.TestCase):
         host.root.destroy.assert_not_called()
 
 
+class WheelTests(unittest.TestCase):
+    def test_gallery_gets_a_whole_step_on_aqua_and_preserves_partial_windows_input(self):
+        from pop2.cutscene_gallery import CutsceneGallery
+
+        host = WindowControls()
+        shelf = SimpleNamespace(PITCH=160, scroll_target=0, max_scroll=600)
+        shelf.wheel = lambda steps: CutsceneGallery.wheel(shelf, steps)
+        host.game_menu = SimpleNamespace(page='cutscenes', cutscene_viewer=shelf)
+        host.redraw_cutscene_gallery = Mock()
+        with patch('sys.platform', 'darwin'):
+            event = SimpleNamespace(delta=-1)
+            host.mouse_wheel(event)
+            self.assertEqual(event.delta, -1)
+            self.assertEqual(shelf.scroll_target, 88)
+            host.mouse_wheel(SimpleNamespace(delta=0))
+            self.assertEqual(shelf.scroll_target, 88)
+        with patch('sys.platform', 'win32'):
+            host.mouse_wheel(SimpleNamespace(delta=-60))
+            self.assertEqual(shelf.scroll_target, 132)
+        host.dev_scroll(SimpleNamespace(num=4))
+        self.assertEqual(shelf.scroll_target, 44)
+        host.dev_scroll(SimpleNamespace(num=5))
+        self.assertEqual(shelf.scroll_target, 132)
+
+    def test_aqua_can_scroll_the_screenshot_folder_picker_one_tick_at_a_time(self):
+        from pop2.screenshot_gallery import ScreenshotGallery
+
+        host = WindowControls()
+        gallery = SimpleNamespace(choosing=True, deleting=False, FOLDER_LIST=(0, 0, 60, 60),
+                                  contains=lambda *args: True, folders=range(16), folder_offset=0)
+        gallery.wheel = lambda steps: ScreenshotGallery.wheel(gallery, steps)
+        host.dev_pointer = Mock(return_value=(15, 15))
+        host.redraw_screenshot_gallery = host.schedule_screenshot_gallery = Mock()
+        host.game_menu = SimpleNamespace(page='screenshots', screenshot_gallery=gallery)
+        with patch('sys.platform', 'darwin'):
+            host.mouse_wheel(SimpleNamespace(delta=-1))
+            self.assertEqual(gallery.folder_offset, 3)
+            host.mouse_wheel(SimpleNamespace(delta=1))
+            self.assertEqual(gallery.folder_offset, 0)
+
+
 class ModifierKeyTests(unittest.TestCase):
     def setUp(self):
         self.host = WindowControls()

@@ -621,7 +621,7 @@ class WindowControls(InputRouting):
         self.canvas.bind("<Motion>", self.dev_hover)
         self.canvas.bind("<B1-Motion>", self.dev_hover)
         self.canvas.bind("<Leave>", self.dev_pointer_leave)
-        self.canvas.bind("<MouseWheel>", self.dev_scroll)
+        self.canvas.bind("<MouseWheel>", self.mouse_wheel)
         self.canvas.bind("<Button-4>", self.dev_scroll)
         self.canvas.bind("<Button-5>", self.dev_scroll)
         # Menu input runs before gameplay bindings, without a second window.
@@ -4038,16 +4038,27 @@ class WindowControls(InputRouting):
                 self.redraw_dev_menu()
             self.set_window_cursor('')
 
-    def dev_scroll(self, event):
+    def mouse_wheel(self, event):
+        """Aqua Tk sends whole steps. Other Tk backends use 120 units per step."""
+        delta = event.delta * 120 if sys.platform == 'darwin' else event.delta
+        return self.dev_scroll(event, delta=delta)
+
+    def dev_scroll(self, event, *, delta=None):
         if getattr(self, 'cutscene_replay', None) is not None:
+            return 'break'
+        if delta is None:
+            delta = getattr(event, 'delta', 0)
+        if delta:
+            steps = -delta / 120
+        elif getattr(event, 'num', None) in (4, 5):
+            steps = -1 if event.num == 4 else 1
+        else:
             return 'break'
         menu = getattr(self, 'game_menu', None)
         if menu is not None and menu.page == 'hall' and menu.hall_page is not None:
             point = self.dev_pointer(event)
             if point is not None and DevelopmentMenu.contains(menu.HALL_PANEL, *point):
-                delta = getattr(event, 'delta', 0)
-                previous = delta > 0 if delta else getattr(event, 'num', None) == 4
-                if menu.hall_page.turn_page(-1 if previous else 1):
+                if menu.hall_page.turn_page(-1 if steps < 0 else 1):
                     menu.hall_page.details_key = None
                     self.redraw_menu()
             return 'break'
@@ -4056,25 +4067,18 @@ class WindowControls(InputRouting):
             target, bounds = (page, page.KEY_LIST) if page is not None else (menu, menu.PANEL)
             point = self.dev_pointer(event)
             if point is not None and DevelopmentMenu.contains(bounds, *point):
-                delta = getattr(event, 'delta', 0)
-                steps = -delta / 120 if delta else -1 if getattr(event, 'num', None) == 4 else 1
                 if target.wheel(steps):
                     self.redraw_menu()
             return 'break'
         if menu is not None and menu.page == 'cutscenes':
-            if getattr(self, 'cutscene_replay', None) is None:
-                delta = getattr(event, 'delta', 0)
-                steps = -delta / 120 if delta else (-1 if getattr(event, 'num', None) == 4 else 1)
-                menu.cutscene_viewer.wheel(steps)
-                self.redraw_cutscene_gallery()
+            menu.cutscene_viewer.wheel(steps)
+            self.redraw_cutscene_gallery()
             return 'break'
         if menu is not None and menu.page == 'screenshots' and menu.screenshot_gallery is not None:
             gallery = menu.screenshot_gallery
             point = self.dev_pointer(event)
             rect = gallery.FOLDER_LIST if gallery.choosing else gallery.LIST
             if point is not None and gallery.contains(rect, *point):
-                delta = getattr(event, 'delta', 0)
-                steps = -delta / 120 if delta else -1 if getattr(event, 'num', None) == 4 else 1
                 gallery.wheel(steps)
                 self.redraw_screenshot_gallery()
                 self.schedule_screenshot_gallery()
@@ -4083,8 +4087,6 @@ class WindowControls(InputRouting):
             browser = self.game_menu.save_browser
             point = self.dev_pointer(event)
             if point is not None and browser.contains(browser.LIST, *point):
-                delta = getattr(event, 'delta', 0)
-                steps = -delta / 120 if delta else -1 if getattr(event, 'num', None) == 4 else 1
                 if browser.wheel(steps):
                     self.schedule_save_scroll()
             return 'break'
@@ -4094,15 +4096,12 @@ class WindowControls(InputRouting):
             return None
         point = self.dev_pointer(event)
         if point is not None and self.dev_menu.hit(*point) is not None:
-            delta = getattr(event, "delta", 0)
             if delta:
                 # A touchpad sends many small deltas: one row per whole notch (120).
                 rest = getattr(self, 'dev_wheel_rest', 0)
                 rest = (rest if rest * delta <= 0 else 0) - delta
                 steps = int(rest / 120)
                 self.dev_wheel_rest = rest - steps * 120
-            else:
-                steps = -1 if getattr(event, "num", None) == 4 else 1
             previous = self.dev_menu.option_index
             if steps and self.dev_menu.scroll(steps, point):
                 if self.dev_menu.option_index != previous:
