@@ -157,9 +157,7 @@ class GameSetupTests(unittest.TestCase):
                 setup = self.make()
                 picker, importer = self.run_import(setup, image)
                 patterns = picker.call_args.kwargs['filetypes'][0][1].split()
-                # X11 needs a case-insensitive pattern for each extension.
-                self.assertTrue(any(setup.root.tk.call('string', 'match', pattern, image)
-                                    for pattern in patterns))
+                self.assertIn('*' + Path(image).suffix, patterns)
                 importer.assert_called_once_with(image, self.project, ANY, task=setup.task, steps=ANY)
                 self.assertTrue(setup.completed)
                 self.assertFalse(self.alive(setup))

@@ -72,7 +72,10 @@ def image_filetypes():
     label, patterns = IMAGE_TYPES
     if sys.platform.startswith('linux'):
         # Tk's X11 chooser uses case-sensitive globs, including for PRINCECD.ISO.
-        patterns = ''.join(f'[{c}{c.upper()}]' if c.isalpha() else c for c in patterns)
+        # List the readable extensions first in Tk's short filter label. Tk
+        # deduplicates the matching filenames before displaying them.
+        folded = ''.join(f'[{c}{c.upper()}]' if c.isalpha() else c for c in patterns)
+        patterns = f'{patterns} {folded}'
     return (label, patterns), ("All files", "*")
 
 

@@ -13,7 +13,7 @@ import weakref
 
 import numpy as np
 
-from pop2 import packaged_app, preferences
+from pop2 import app_window, packaged_app, preferences
 from pop2.launcher import app, bed as score, panels, transfer
 from pop2.launcher.desktop import Desktop, MUTE_STEP
 from pop2.launcher.display import WorkArea
@@ -387,6 +387,7 @@ class HarbourTests(unittest.TestCase):
         interp = tk.Tcl()
         with patch.object(app.sys, "platform", "linux"):
             (_, patterns), _ = app.image_filetypes()
+        self.assertTrue(patterns.startswith("*.iso *.hfs"))
         for name in ("PRINCECD.ISO", "pop2.hfs", "Prince.HfV", "backup.DsK", "IMG.img", "Game.DMG"):
             self.assertTrue(any(interp.call("string", "match", pattern, name)
                                 for pattern in patterns.split()), name)
@@ -941,13 +942,14 @@ class HiddenLauncherTests(unittest.TestCase):
 
     def test_same_window_survives_close_quit_and_alt_f4_without_live_game_hooks(self):
         root = self.root
+        app_window.route_mac_quit(root)
         errors = []
         root.report_callback_exception = lambda _kind, error, _trace: errors.append(error)
         root.update_idletasks()  # Let Tk create the initial native frame while withdrawn.
         initial = root.winfo_id(), root.wm_frame(), root.bindtags()
         outside = root.after(60000, self.fail)
         try:
-            for how in ("close", "quit", "alt-f4"):
+            for how in ("close", "quit", "alt-f4", "mac-quit"):
                 with self.subTest(how=how):
                     self.window.play = True
                     self.window.quit()
@@ -975,6 +977,8 @@ class HiddenLauncherTests(unittest.TestCase):
                         )
                     elif how == "quit":
                         root.after_idle(game.apply_game_action, "quit")
+                    elif how == "mac-quit":
+                        root.after_idle(root.tk.call, "::tk::mac::Quit")
                     else:
                         event = SimpleNamespace(keysym="F4", state=0x20000, char="")
                         root.after_idle(game.key_press_unrouted, event)
@@ -1498,6 +1502,18 @@ class HiddenLauncherTests(unittest.TestCase):
                 choices = preferences.load_preferences()
                 self.assertEqual(choices.launcher_theme, "day" if outcome == "cancelled" else "night")
                 self.assertEqual(choices.game_image, "" if outcome == "cancelled" else str(image.resolve()))
+
+    def test_mac_quit_waits_for_import_cancellation(self):
+        app_window.route_mac_quit(self.root)
+        with patch.object(app, "Thread"):
+            self.window.start(self.project / "game.hfs")
+        self.root.tk.call("::tk::mac::Quit")
+        self.assertTrue(self.window.task.cancelled.is_set())
+        self.assertFalse(self.window.stopped)
+        self.window.messages.put(("cancelled", ""))
+        self.window.poll()
+        self.assertTrue(self.window.stopped)
+        self.assertIsNone(self.window.task)
 
     def test_active_import_can_be_cancelled_without_forgetting_settings(self):
         with (

@@ -26,6 +26,16 @@ def log_callback_exception(kind, value, trace):
         pass
 
 
+def route_mac_quit(root):
+    """Let Command-Q and Quit in the Dock use the current window's cleanup.
+
+    Tk otherwise exits the interpreter during a file import. Ask Tk for the
+    active close handler each time because the game borrows this same window.
+    """
+    root.tk.call('namespace', 'eval', '::tk::mac', '')
+    root.tk.call('proc', '::tk::mac::Quit', '', 'uplevel #0 [wm protocol . WM_DELETE_WINDOW]')
+
+
 def create_root():
     if sys.platform == "win32":
         import ctypes
@@ -38,6 +48,8 @@ def create_root():
 
     root = tk.Tk()
     root.report_callback_exception = log_callback_exception
+    if root.tk.call('tk', 'windowingsystem') == 'aqua':
+        route_mac_quit(root)
     if sys.platform == "win32":
         icon = str(ICON_DIR / "prince.ico")
         root.iconbitmap(default=icon)

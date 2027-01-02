@@ -213,7 +213,7 @@ def installation_errors(project=PROJECT, missing=None):
     if missing:
         errors.append("Missing files in assets/: " + ", ".join(missing))
         errors.append(
-            "Run Launch.cmd to import the game files, or use: "
+            "Open the launcher to import the game files, or use "
             "python -m tools.extract_assets PATH_TO_IMAGE.hfs"
         )
     return errors

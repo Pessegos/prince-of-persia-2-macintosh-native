@@ -466,7 +466,7 @@ class InstallationTests(unittest.TestCase):
         with (
             patch.object(run_game, "dependency_errors", return_value=[]),
             patch.object(run_game, "missing_assets", return_value=["Kid.rsrc"]),
-            patch.object(run_game, "setup_game", return_value=True),
+            patch.object(run_game, "setup_game", return_value=object()),
             patch.object(run_game, "installation_errors", return_value=["Missing Kid.rsrc"]),
             patch.object(run_game, "launch_game") as launch,
             patch.object(run_game.sys, "stderr"),
