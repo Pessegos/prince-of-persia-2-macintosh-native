@@ -940,6 +940,32 @@ class HiddenLauncherTests(unittest.TestCase):
             info.assert_called_once_with("GitHub", f"Visit {repository}", parent=self.root)
         self.assertEqual(self.window.page, "about")
 
+    def test_linux_bundle_opens_the_repo_with_the_desktops_libraries(self):
+        repository = "https://github.com/Pessegos/prince-of-persia-2-macintosh-native"
+        self.window.action("about")
+        self.window.repaint()
+        with (
+            patch.object(app.sys, "platform", "linux"),
+            patch.object(app.sys, "frozen", True, create=True),
+            patch.dict("os.environ", {"LD_LIBRARY_PATH": "/game/_internal",
+                                      "LD_LIBRARY_PATH_ORIG": "/desktop"}),
+            patch.object(app.webbrowser, "open") as browser,
+            patch("shutil.which", return_value="/usr/bin/xdg-open") as which,
+            patch("pop2.setup_game.subprocess.Popen") as launch,
+        ):
+            self.click(426, 142)
+            browser.assert_not_called()
+            self.assertEqual(launch.call_args.args[0], ["xdg-open", repository])
+            self.assertEqual(launch.call_args.kwargs["env"]["LD_LIBRARY_PATH"], "/desktop")
+            which.return_value = None
+            self.click(426, 142)
+            self.assertEqual(launch.call_args.args[0], ["gio", "open", repository])
+            self.assertEqual(launch.call_args.kwargs["env"]["LD_LIBRARY_PATH"], "/desktop")
+            launch.side_effect = FileNotFoundError()
+            with patch.object(app.messagebox, "showinfo") as info:
+                self.click(426, 142)
+                info.assert_called_once_with("GitHub", f"Visit {repository}", parent=self.root)
+
     def test_same_window_survives_close_quit_and_alt_f4_without_live_game_hooks(self):
         root = self.root
         app_window.route_mac_quit(root)

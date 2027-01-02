@@ -10,6 +10,7 @@ import math
 import os
 from pathlib import Path
 from queue import Empty, Queue
+import shutil
 import subprocess
 import sys
 from threading import Thread
@@ -80,10 +81,17 @@ def image_filetypes():
 
 
 def open_file(path):
+    """Open a local path or URL with the desktop's own libraries."""
     if sys.platform == 'win32':
         os.startfile(str(path))
     else:
-        subprocess.Popen(['open' if sys.platform == 'darwin' else 'xdg-open', str(path)],
+        if sys.platform == 'darwin':
+            command = ['open']
+        elif shutil.which('xdg-open'):
+            command = ['xdg-open']
+        else:
+            command = ['gio', 'open']
+        subprocess.Popen([*command, str(path)],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=external_environment())
 
 

@@ -447,6 +447,11 @@ class Launcher:
             self.open_path(action)
         elif action == "github":
             try:
+                # webbrowser inherits PyInstaller's libglib on Linux, which
+                # can prevent even the desktop's URL handler from starting.
+                if sys.platform.startswith("linux") and getattr(sys, "frozen", False):
+                    open_file(REPOSITORY_URL)
+                    return
                 opened = webbrowser.open(REPOSITORY_URL, new=2)
             except (OSError, webbrowser.Error):
                 opened = False
