@@ -478,7 +478,10 @@ class KeyRoutingTests(unittest.TestCase):
             if (host.dev_key_press if pressed else host.dev_key_release)(event) is None:
                 host.run_key_binding(keysym, pressed, event)
 
-        with patch('pop2.window_controls.altgr_follows', side_effect=lambda time: time in altgr):
+        # 17 and 18 are Windows virtual keys. Aqua encodes a different
+        # physical key in the high byte, which is zero for both of these.
+        with (patch('sys.platform', 'win32'),
+              patch('pop2.window_controls.altgr_follows', side_effect=lambda time: time in altgr)):
             key('Control_L', True, 1000)    # AltGr
             key('Alt_R', True, 1000)
             self.assertEqual(set(host.held_keys().values()), {'Alt_R'})   # nor drawn
@@ -501,8 +504,9 @@ class KeyRoutingTests(unittest.TestCase):
             key('Control_L', False, 3300)
             self.assertEqual(host.calls[4:], [('ctrl', True), ('ctrl', False)])
         self.assertFalse(window_controls.altgr_follows(None))   # events without a time
-        with patch('pop2.window_controls.sys.platform', 'linux'):
-            self.assertFalse(window_controls.altgr_follows(1000))
+        for platform in ('linux', 'darwin'):
+            with patch('sys.platform', platform):
+                self.assertFalse(window_controls.altgr_follows(1000))
         if sys.platform == 'win32':   # nothing waits in this test's queue
             self.assertFalse(window_controls.altgr_follows(1000))
 
