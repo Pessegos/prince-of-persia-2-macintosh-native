@@ -371,15 +371,7 @@ class ScenePrototype(PracticeControls, CutsceneControls, WindowControls, ArmedCo
         self._bind_game('<Destroy>', self.close_livesplit, add='+')
         self.follow_pending_ghost()
         size = VISIBLE_SIZE[0] * SCALE, VISIBLE_SIZE[1] * SCALE
-        if root is not None:
-            from pop2.launcher.display import work_area
-
-            fitted, windowed_geometry = work_area(root).fit(*size)
-            # A large taskbar and title bar can leave less than one native frame.
-            if fitted[1] < VISIBLE_SIZE[1]:
-                self.root.minsize(*fitted)
-        else:
-            windowed_geometry = centered_window_geometry(self.root, *size)
+        windowed_geometry = centered_window_geometry(self.root, *size, from_launcher=root is not None)
         if preferences.fullscreen:
             self.toggle_fullscreen(windowed_geometry=windowed_geometry, windowed_state="normal")
         else:

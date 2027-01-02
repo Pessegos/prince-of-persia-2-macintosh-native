@@ -8,6 +8,35 @@ from pop2.launcher.display import WorkArea, work_area
 
 
 class LauncherDisplayTests(TestCase):
+    def test_direct_game_fits_small_unix_displays_like_play_from_the_launcher(self):
+        from pop2.window_controls import centered_window_geometry
+
+        for system in ("linux", "darwin"):
+            for w, h in [(800, 600), (1280, 720), (1280, 800), (480, 320)]:
+                with self.subTest(system=system, resolution=(w, h)), patch("sys.platform", system):
+                    root = Mock()
+                    root.winfo_screenwidth.return_value = w
+                    root.winfo_screenheight.return_value = h
+                    size, geometry = work_area(root).fit(1020, 768)
+                    self.assertEqual(centered_window_geometry(root, 1020, 768), geometry)
+                    if size[1] < 384:
+                        root.minsize.assert_called_once_with(*size)
+                    else:
+                        root.minsize.assert_not_called()
+                    self.assertEqual(centered_window_geometry(root, 1020, 768, from_launcher=True),
+                                     geometry)
+
+    def test_direct_game_keeps_full_size_and_center_on_roomy_displays(self):
+        from pop2.window_controls import centered_window_geometry
+
+        root = Mock()
+        root.winfo_screenwidth.return_value = 1920
+        root.winfo_screenheight.return_value = 1080
+        for system in ("linux", "darwin", "win32"):
+            with self.subTest(system=system), patch("sys.platform", system):
+                self.assertEqual(centered_window_geometry(root, 1020, 768), "1020x768+450+156")
+        root.minsize.assert_not_called()
+
     def test_exact_desktop_scale_where_it_fits(self):
         for dpi, size in [(96, (960, 600)), (120, (1200, 750)), (144, (1440, 900)),
                           (168, (1680, 1050)), (192, (1920, 1200)), (240, (2400, 1500))]:

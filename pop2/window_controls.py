@@ -512,8 +512,18 @@ def alt_pressed(event, held_keys=()):
     return bool(event.state & mask or {"Alt_L", "Alt_R"}.intersection(held_keys))
 
 
-def centered_window_geometry(root, width, height):
+def centered_window_geometry(root, width, height, *, from_launcher=False):
     """The first windowed position, whether shown now or after fullscreen."""
+    if from_launcher or sys.platform in ('linux', 'darwin'):
+        from pop2.launcher.display import work_area
+
+        # Direct startup must also leave room for the desktop and title bar
+        # on small screens. Preserve the usual centered position when it fits.
+        fitted, geometry = work_area(root).fit(width, height)
+        if from_launcher or fitted != (width, height):
+            if fitted[0] < VISIBLE_SIZE[0] or fitted[1] < VISIBLE_SIZE[1]:
+                root.minsize(*fitted)
+            return geometry
     x = max(0, (root.winfo_screenwidth() - width) // 2)
     y = max(0, (root.winfo_screenheight() - height) // 2)
     return f"{width}x{height}+{x}+{y}"
