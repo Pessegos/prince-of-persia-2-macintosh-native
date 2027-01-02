@@ -109,6 +109,10 @@ To start at the menu every time, add `--launcher` to the launch options for
 
 ## macOS
 
+Use **Option** for the game's **Alt** shortcuts, including **Option+Return**
+for fullscreen and **Option+Shift+F** to cycle filters. In text fields,
+Option still types special characters and **Command+V** pastes text.
+
 The builds need macOS 13.3 (Ventura) or newer: the renderer uses C++
 `std::format`, whose floating-point support arrived in that release. There
 are separate Apple silicon (arm64) and Intel (x86_64) ZIPs.

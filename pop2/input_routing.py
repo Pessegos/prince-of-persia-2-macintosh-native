@@ -245,6 +245,13 @@ class InputRouting:
             page.input_device = device
 
     def dev_key_press(self, event):
+        if sys.platform == 'darwin':
+            from pop2.mac_keyboard import aqua_event
+
+            event = aqua_event(event, self.__dict__.setdefault('_aqua_held', {}), pressed=True,
+                               text=self.input_context() == 'text')
+            if event is None:
+                return 'break'
         self.note_input_device('keyboard')
         if self.altgr_control(event):
             return 'break'
@@ -315,6 +322,10 @@ class InputRouting:
         return event if name == event.keysym else self.synthetic_key(name, event)
 
     def dev_key_release(self, event):
+        if sys.platform == 'darwin':
+            from pop2.mac_keyboard import aqua_event
+
+            event = aqua_event(event, self.__dict__.setdefault('_aqua_held', {}), pressed=False)
         self.follow_held_key(event, False)
         source = event_source(event)
         router = self.key_router
@@ -378,6 +389,7 @@ class InputRouting:
         """Focus loss: every hold is gone, so are the router's records."""
         self.cancel_pad_restart()
         self.key_router.clear()
+        self.__dict__.pop('_aqua_held', None)
         self.__dict__['pad_suppressed'] = set(self.__dict__.get('pad_held', ()))
         self.__dict__['pad_repeat'] = {}
 

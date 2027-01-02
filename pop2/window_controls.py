@@ -508,8 +508,8 @@ def altgr_follows(time):
 
 
 def alt_pressed(event, held_keys=()):
-    # Tk's Mod1 (0x8) is Num Lock on Windows, but Alt on X11.
-    mask = (0x10 | 0x20000) if sys.platform == "win32" else (0x8 | 0x20000)
+    # Mod1 is Alt on X11, but Num Lock on Windows and Command on Aqua.
+    mask = (0x10 | 0x20000) if sys.platform in ("win32", "darwin") else (0x8 | 0x20000)
     return bool(event.state & mask or {"Alt_L", "Alt_R"}.intersection(held_keys))
 
 
@@ -660,7 +660,8 @@ class WindowControls(InputRouting):
         self._bind_game("<Destroy>", self.stop_video_exports, add="+")
         self._bind_game("<KeyPress-Escape>", lambda event: self.run_key_binding("Escape", True, event))
         self._bind_game("<KeyRelease-Escape>", lambda event: self.run_key_binding("Escape", False, event))
-        self._bind_game("<Alt-Return>", self.toggle_fullscreen)
+        self._bind_game("<Option-Return>" if sys.platform == "darwin" else "<Alt-Return>",
+                        self.toggle_fullscreen)
         self._bind_game("<F2>", self.toggle_screenshot_menu)
         self._bind_game("<F3>", self.open_dev_mode)
         from pop2.window_aspect import constrain_window
@@ -3145,6 +3146,8 @@ class WindowControls(InputRouting):
 
     def key_press_unrouted(self, event):
         alt = alt_pressed(event, self.window_keys_down)
+        if alt and sys.platform == 'darwin' and self.input_context() == 'text':
+            alt = False  # Option can enter accents and punctuation in an editable field.
         # Closing the host window must bypass intro, pause and menu filters.
         if event.keysym == "F4" and alt:
             self.exit_game()

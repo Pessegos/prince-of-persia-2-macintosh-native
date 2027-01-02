@@ -721,6 +721,14 @@ class HiddenLauncherTests(unittest.TestCase):
         finally:
             self.window.keys.discard(name)
 
+    def test_command_and_option_do_not_trigger_plain_launcher_keys(self):
+        with patch.object(app.sys, 'platform', 'darwin'):
+            for modifier in (8, 16):
+                self.assertIsNone(self.key('Tab', modifier))
+                self.assertIsNone(self.key('t', modifier))
+            self.assertEqual(self.key('Tab'), 'break')
+            self.assertEqual(self.desk.focus, 'play')
+
     def test_tab_arrows_and_space_work_with_windows_num_lock(self):
         with patch.object(app.sys, "platform", "win32"):
             self.assertEqual(self.key("Tab", 8), "break")

@@ -708,7 +708,7 @@ class Launcher:
         from pop2.window_controls import alt_pressed
 
         key = event.keysym
-        if event.state & 0x4 or alt_pressed(event):
+        if event.state & 0x4 or alt_pressed(event) or (sys.platform == 'darwin' and event.state & 8):
             return
         if self.press == "volume":
             return "break"

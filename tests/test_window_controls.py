@@ -516,6 +516,7 @@ class ModifierKeyTests(unittest.TestCase):
 
     def test_alt_masks_are_platform_specific_and_held_alt_is_preserved(self):
         for platform, states in (("win32", ((8, False), (16, True), (0x20000, True))),
+                                 ("darwin", ((8, False), (16, True), (0x20000, True))),
                                  ("linux", ((8, True), (16, False), (0x20000, True)))):
             with patch("pop2.window_controls.sys.platform", platform):
                 for state, expected in states:
@@ -523,6 +524,64 @@ class ModifierKeyTests(unittest.TestCase):
                         self.assertEqual(alt_pressed(SimpleNamespace(state=state)), expected)
                 for held in ({"Alt_L"}, {"Alt_R"}):
                     self.assertTrue(alt_pressed(SimpleNamespace(state=0), held))
+
+    @patch('sys.platform', 'darwin')
+    def test_mac_command_skips_game_commands_option_opens_hall_and_fn_allows_f8(self):
+        self.press('h', 8)
+        self.press('q', 8)
+        self.press('space', 8)
+        self.host.apply_game_action.assert_not_called()
+        self.host.finish_intro.assert_not_called()
+        self.press('h', 16)
+        self.host.apply_game_action.assert_called_once_with('hall')
+        self.press('F8', 0x40)
+        self.host.capture_screenshot.assert_called_once_with()
+
+    @patch('sys.platform', 'darwin')
+    def test_mac_option_letter_tracks_the_layout_and_release_after_option(self):
+        self.host.next_display_filter = Mock()
+        self.host.next_music_source = Mock()
+        for letter, virtual, symbol, state, action, step in (
+                ('f', 3, 'U00CF', 0x11, self.host.next_display_filter, 1),
+                ('m', 46, 'U00C2', 0x15, self.host.next_music_source, -1)):
+            down = SimpleNamespace(keysym=symbol, state=state, keycode=(virtual << 24) | (3 << 22))
+            up = SimpleNamespace(keysym=letter, state=0, keycode=(virtual << 24) | ord(letter))
+            with patch('pop2.mac_keyboard.shortcut_letter', return_value=letter) as lookup:
+                self.host.dev_key_press(down)
+                self.host.dev_key_press(down)
+                self.host.dev_key_release(up)
+                lookup.assert_called_once_with(virtual)
+            action.assert_called_once_with(step)
+            self.assertFalse(self.host.window_keys_down)
+            self.assertFalse(self.host.held_keys())
+            self.assertFalse(self.host._aqua_held)
+
+    @patch('sys.platform', 'darwin')
+    def test_mac_option_types_in_names_and_command_v_pastes(self):
+        browser = SimpleNamespace(editing=True, anchor=0, caret=0, edit_text=Mock())
+        self.host.root.clipboard_get.return_value = 'Pess'
+        self.host.game_menu = SimpleNamespace(page='saves', save_browser=browser, key=Mock())
+        self.host.window_keys_down.add('Alt_L')
+        event = SimpleNamespace(keysym='oslash', char=chr(248), state=16, keycode=(31 << 24) | 248)
+        with patch('pop2.mac_keyboard.shortcut_letter') as lookup:
+            self.host.dev_key_press(event)
+            self.host.dev_key_release(event)
+            lookup.assert_not_called()
+        self.host.game_menu.key.assert_called_once_with('oslash', False, chr(248), False)
+        self.host.window_keys_down.clear()
+        self.press('v', 8)
+        browser.edit_text.assert_called_once_with('', 'Pess')
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Aqua keyboard layout')
+    def test_installed_mac_layout_and_fullscreen_binding(self):
+        from pop2.mac_keyboard import shortcut_letter
+
+        root = tk.Tk()
+        self.addCleanup(root.destroy)
+        root.withdraw()
+        root.bind('<Option-Return>', lambda _event: None)
+        letters = {shortcut_letter(code) for code in range(51)}
+        self.assertTrue({'f', 'm', 'h', 'o'}.issubset(letters), letters)
 
     def test_windows_lock_states_allow_space_to_skip_and_never_turn_letters_into_commands(self):
         with patch("pop2.window_controls.sys.platform", "win32"):
