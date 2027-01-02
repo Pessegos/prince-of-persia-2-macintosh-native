@@ -278,7 +278,8 @@ def main(argv=None):
     from pop2.paths import OUTPUT_DIR
 
     if getattr(sys, 'frozen', False) and sys.platform == 'darwin':
-        # ~/Library/Application Support/PoP2Mac on first launch (pop2.paths).
+        # A regular installation uses Application Support. Portable games
+        # keep diagnostics beside the two apps, outside both signed bundles.
         OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     # Windowed builds have no stdio. Keep actual diagnostics beside the game.
     if sys.stdout is None or sys.stderr is None:

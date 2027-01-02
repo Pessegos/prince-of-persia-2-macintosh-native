@@ -140,7 +140,8 @@ game the same way.
 Put both your control and PCM ROMs in a folder named `mt32-roms` next
 to the game's `assets` folder. On Windows this is beside `PoP2Mac.exe`.
 On Linux it is beside the game executable. The macOS app normally uses
-`~/Library/Application Support/PoP2Mac/mt32-roms`. If RecompLauncher
+`~/Library/Application Support/PoP2Mac/mt32-roms`. In [portable mode](LINUX_MACOS_BUILDS.md#portable-mode),
+put `mt32-roms` beside the two Mac apps. If RecompLauncher
 supplies a separate game data folder on macOS, use that folder instead.
 
 Select **Roland MT-32** in the soundtrack list.

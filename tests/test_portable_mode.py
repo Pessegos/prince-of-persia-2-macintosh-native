@@ -24,7 +24,7 @@ sys.frozen = True
 sys.executable = sys.argv[1]
 from pathlib import Path
 from pop2 import career, game_menu, ghost_files, hall_of_fame, paths, preferences, save_game, screenshots
-game = Path(sys.executable).parent
+game = paths.PROJECT_DIR
 if sys.argv[2] == 'write':
     assert paths.PORTABLE
     assert career.profile_path().parent == game / 'portable'
@@ -122,6 +122,46 @@ print(paths.USER_DATA_DIR == profile, preferences.PREFERENCES_PATH == profile / 
             career=str(saved_games / 'career.sqlite3'),
             hall=str(saved_games / 'hall_of_fame.json'), replays=str(saved_games / 'replays'),
             screenshot_settings=str(game / 'rendered' / 'screenshot-settings.json')))
+
+    def test_only_a_directory_outside_the_mac_bundle_opts_in_and_recomp_has_priority(self):
+        executable = self.root / 'PoP2Mac.app/Contents/MacOS/PoP2Mac'
+        (executable.parent / 'portable').mkdir(parents=True)
+        ordinary = Path.home() / 'Library/Application Support/PoP2Mac'
+        marker = self.root / 'portable'
+        with patch.object(sys, 'platform', 'darwin'):
+            marker.touch()
+            self.assertEqual(paths.frozen_project_dir(executable, {}), ordinary)
+            marker.unlink()
+            marker.mkdir()
+            self.assertEqual(paths.frozen_project_dir(executable, {}), self.root)
+            data = self.root / 'recompdata'
+            managed = {'RECOMPLAUNCHER': '1', 'RECOMPLAUNCHER_DATA': str(data)}
+            self.assertEqual(paths.frozen_project_dir(executable, managed), data)
+            self.assertEqual(paths.frozen_project_dir(executable, {'RECOMPLAUNCHER_DATA': str(data)}), self.root)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Mac app launch paths')
+    def test_both_mac_apps_share_a_movable_profile_without_writing_inside_either_bundle(self):
+        folder = self.root / 'Persia'
+        game = Path('PoP2Mac.app/Contents/MacOS/PoP2Mac')
+        menu = Path('PoP2 Launcher.app/Contents/MacOS/PoP2 Launcher')
+        for app in (game, menu):
+            (folder / app).parent.mkdir(parents=True)
+            (folder / app).touch()
+        (folder / 'portable').mkdir()
+        image = 'Images/pop2.hfs'
+        written = packaged(folder / menu, 'write', str(folder / image))
+        self.assertEqual(Path(written['preferences']), folder / 'portable/preferences.json')
+        moved = self.root / 'Moved game'
+        folder.rename(moved)
+        read = packaged(moved / game, 'read')
+        self.assertTrue(read['portable'] and read['menu'])
+        self.assertEqual(Path(read['screenshots']), moved / 'portable/screenshots')
+        self.assertEqual(Path(read['game_image']), moved / image)
+        self.assertEqual(Path(read['mt32_roms']), moved / 'mt32-roms')
+        self.assertEqual(Path(read['saves']), moved / 'portable')
+        self.assertEqual(Path(read['replays']), moved / 'portable/replays')
+        for app in (game, menu):
+            self.assertEqual(list((moved / app).parent.iterdir()), [moved / app])
 
     def test_chosen_folders_inside_the_game_still_work_after_it_moves_to_another_drive(self):
         game = self.game('D drive/PoP2')

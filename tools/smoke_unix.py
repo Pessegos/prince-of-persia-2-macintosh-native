@@ -100,6 +100,33 @@ def run(executable, *arguments):
     return json.loads(result.stdout.strip().splitlines()[-1])
 
 
+def check_portable(root, executable, launcher, mac):
+    """Move the actual extracted programs and check their shared profile."""
+    relative = launcher.relative_to(root)
+    profile = root / 'portable'
+    profile.mkdir()
+    with patch.dict(os.environ):
+        # HOME still points into this smoke run's private temporary folder.
+        os.environ.pop('POP2_USER_DATA', None)
+        first = run(executable, '--smoke-test')
+    if Path(first['project']) != root.resolve():
+        raise RuntimeError('Portable import did not use the game directory')
+    settings = Path('portable/preferences.json')
+    theme = json.loads((root / settings).read_text('utf-8'))['launcher_theme']
+    moved = root.rename(root.with_name('Moved game - Pérsia'))
+    # The persistent diagnostics command requires an explicit test profile.
+    with patch.dict(os.environ, {'POP2_USER_DATA': str(moved / 'portable')}):
+        second = run(moved / relative, '--smoke-launcher')
+    after = json.loads((moved / settings).read_text('utf-8'))['launcher_theme']
+    if (Path(second['project']) != moved.resolve() or after != second['theme']
+            or {theme, after} != {'day', 'night'}):
+        raise RuntimeError('Portable launcher lost its installation or theme after moving')
+    if mac:
+        for app in ('PoP2Mac.app', 'PoP2 Launcher.app'):
+            subprocess.run(['codesign', '--verify', '--deep', '--strict', str(moved / app)], check=True)
+    return {'moved': True, 'shared_theme': True}
+
+
 def smoke(archive):
     from tools import build_slang_unix, build_unix
     from tools.extract_audio import render_midi
@@ -140,6 +167,7 @@ def smoke(archive):
         report['renderer'] = {'seconds': round(duration, 3), 'peak': peak(song / 'song.wav')}
         if not 0.9 < duration < 3 or report['renderer']['peak'] < 500:
             raise RuntimeError(f'Bundled MIDI renderer produced no usable audio: {report["renderer"]}')
+        report['portable'] = check_portable(root, executable, launcher, mac)
     return report
 
 

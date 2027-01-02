@@ -17,10 +17,10 @@ def frozen_project_dir(executable, environ=os.environ):
 
     Beside the executable (a portable folder), except inside a macOS app
     bundle: Gatekeeper may run a downloaded app from a read-only, randomized
-    location, and writing into the bundle breaks its signature. There the
-    files go to Application Support, or, when RecompLauncher starts the app,
-    to the data folder it gives each installed game (so removing the game
-    in the launcher removes them too).
+    location, and writing into the bundle breaks its signature. Use the
+    directory containing the app only when the player opts in by creating
+    a portable folder there. Otherwise use Application Support. An explicit
+    per-game directory from RecompLauncher takes precedence.
     """
     folder = Path(executable).resolve().parent
     if (sys.platform == 'darwin' and folder.name == 'MacOS' and folder.parent.name == 'Contents'
@@ -28,6 +28,9 @@ def frozen_project_dir(executable, environ=os.environ):
         launcher_data = environ.get('RECOMPLAUNCHER_DATA') if environ.get('RECOMPLAUNCHER') == '1' else None
         if launcher_data:
             return Path(launcher_data)
+        beside_app = folder.parents[2]
+        if (beside_app / 'portable').is_dir():
+            return beside_app
         return Path.home() / 'Library' / 'Application Support' / 'PoP2Mac'
     return folder
 
@@ -45,8 +48,7 @@ def user_data_dir(project_dir, environ=os.environ):
     POP2_USER_DATA comes first (the test suite sets it so tests never touch
     the real ones). Otherwise a `portable` folder the player made in the
     game's folder holds them, so they move with the game to another drive or
-    PC. (The macOS app's game folder is in Application Support, not beside
-    the app: see frozen_project_dir.)
+    PC. On a Mac the portable folder belongs beside the two apps.
     """
     if environ.get("POP2_USER_DATA"):
         return Path(environ["POP2_USER_DATA"])

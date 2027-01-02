@@ -75,7 +75,9 @@ distinct hashes under `shaders.rendered` in the smoke report.
 
 The same check opens both programs with a temporary profile, verifies the
 import screen, both music channels, theme switching and the background
-file check. It also checks both app signatures on macOS.
+file check. It then moves the extracted game with a portable profile and
+checks that the launcher can still read and update the theme. On macOS
+it verifies both app signatures again after the move.
 
 The hosted Mac runners use Apple's software renderer. Compiling Royale
 on the CPU can take many minutes. Only the offline package check allows
@@ -111,7 +113,8 @@ The builds need macOS 13.3 (Ventura) or newer: the renderer uses C++
 `std::format`, whose floating-point support arrived in that release. There
 are separate Apple silicon (arm64) and Intel (x86_64) ZIPs.
 
-Move `PoP2Mac.app` and `PoP2 Launcher.app` together into Applications.
+Move `PoP2Mac.app` and `PoP2 Launcher.app` together into Applications
+or use a dedicated folder for [portable mode](#portable-mode).
 Keep them side by side and update both from the same ZIP. The launcher
 looks for the game in its own folder. The game also works on its own.
 
@@ -119,13 +122,26 @@ Both apps are ad-hoc signed and have no Apple notarization. macOS may ask
 you to approve each one separately. If you trust the download, follow
 [Apple's first-open guidance](https://support.apple.com/en-us/102445).
 
-Inside an app bundle, imported files and diagnostics are kept in
-`~/Library/Application Support/PoP2Mac` (`pop2.paths.frozen_project_dir`),
-because a downloaded app may run from a read-only location. Saves and settings
-are in `~/Saved Games/PoP2 Macintosh Native`, as on the other systems (the app has
-no portable mode; on Linux a `portable` folder beside the program works as on
-Windows, see [WINDOWS_BUILDS.md](WINDOWS_BUILDS.md)). A proper signed and
-notarized release would need an Apple Developer account (99 USD/year).
+By default, the game keeps imported files and diagnostics in
+`~/Library/Application Support/PoP2Mac` and your saves and settings in
+`~/Saved Games/PoP2 Macintosh Native`.
+
+## Portable mode
+
+Keep the game in a writable folder of its own. Before you play, create a
+folder named `portable` beside `PoP2Mac` on Linux or Steam Deck, or beside
+both apps on macOS. Leave the contents of the signed apps alone.
+**F1 → Options** shows **Portable mode** beside **Misc**.
+
+The game stores saves, settings, replays, Hall of Fame and statistics in
+`portable`. Screenshots go there by default too. To keep your previous progress,
+close the game and copy the contents of `~/Saved Games/PoP2 Macintosh Native`
+into the new folder before the first launch.
+
+Move the whole game folder together, including `assets` and `rendered` next
+to `portable`. On Mac, switching to portable mode can prompt you to import
+your game again. An installation managed by RecompLauncher on Mac continues
+to use the game data folder it supplies.
 
 ## RecompLauncher
 

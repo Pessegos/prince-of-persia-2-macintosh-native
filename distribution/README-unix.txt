@@ -14,11 +14,12 @@ Linux and Steam Deck
 macOS
   Requires macOS 13.3 or later. Choose the arm64 ZIP for Apple silicon or
   the x86_64 ZIP for Intel.
-  Move PoP2Mac.app and PoP2 Launcher.app together into Applications.
+  Move PoP2Mac.app and PoP2 Launcher.app together into Applications,
+  or use a dedicated game folder for portable mode (see below).
   Keep both apps in the same folder when updating. They are ad-hoc signed
   and have no Apple notarization. If macOS blocks an app you trust, see
   https://support.apple.com/en-us/102445 for Apple's first-open guidance.
-  Imported files and diagnostics are kept in
+  By default, imported files and diagnostics are kept in
   ~/Library/Application Support/PoP2Mac.
 
 First launch
@@ -58,7 +59,8 @@ Soundtracks
   mt32-roms before importing the CD.
 
   On Linux and Steam Deck, create mt32-roms next to the PoP2Mac executable.
-  On macOS, use ~/Library/Application Support/PoP2Mac/mt32-roms.
+  On macOS, use ~/Library/Application Support/PoP2Mac/mt32-roms or
+  put mt32-roms next to the two apps in portable mode.
   If you use RecompLauncher on macOS, create mt32-roms in the game's
   RecompLauncher data folder.
 
@@ -71,13 +73,17 @@ Saves and screenshots
   folder with F2. The rendered folder is next to the executable on Linux
   and in the game's data folder on macOS.
 
-  Portable mode (Linux and Steam Deck): create a folder called portable
-  next to the PoP2Mac executable to keep saves, settings, Hall of Fame and
-  screenshots there instead, so the whole game folder can move to another
-  drive or computer. To bring your existing saves, close the game and copy
-  everything in ~/Saved Games/PoP2 Macintosh Native into portable.
+Portable mode
+  Keep the game in its own writable folder. Before starting it, create
+  a folder called portable beside PoP2Mac on Linux and Steam Deck, or
+  beside both .app files on macOS. Leave the app bundles intact.
+  Saves, settings, Hall of Fame, replays and new screenshots go in portable.
+  The imported game files and diagnostics go in assets and rendered beside
+  it. Move the entire game folder together. On Mac, the first portable
+  launch may ask for your disk image again.
+  To bring your existing saves, close the game and copy everything in
+  ~/Saved Games/PoP2 Macintosh Native into portable.
   F1 > Options shows "Portable mode" beside Misc while it is active.
-  The macOS app has no portable mode.
 
 RecompLauncher
   The game can also be installed from RecompLauncher (recomplauncher.com) on
