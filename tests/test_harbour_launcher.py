@@ -722,7 +722,8 @@ class HiddenLauncherTests(unittest.TestCase):
             self.window.keys.discard(name)
 
     def test_command_and_option_do_not_trigger_plain_launcher_keys(self):
-        with patch.object(app.sys, 'platform', 'darwin'):
+        keys = SimpleNamespace(platform="darwin")
+        with patch.object(app, "sys", keys), patch("pop2.window_controls.sys", keys):
             for modifier in (8, 16):
                 self.assertIsNone(self.key('Tab', modifier))
                 self.assertIsNone(self.key('t', modifier))
@@ -730,7 +731,10 @@ class HiddenLauncherTests(unittest.TestCase):
             self.assertEqual(self.desk.focus, 'play')
 
     def test_tab_arrows_and_space_work_with_windows_num_lock(self):
-        with patch.object(app.sys, "platform", "win32"):
+        # A display poll during the key handler must still use the host OS.
+        self.window.next_display_check = 0
+        keys = SimpleNamespace(platform="win32")
+        with patch.object(app, "sys", keys), patch("pop2.window_controls.sys", keys):
             self.assertEqual(self.key("Tab", 8), "break")
             self.assertEqual(self.desk.focus, "play")
             self.key("Right", 8)
