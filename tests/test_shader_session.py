@@ -42,10 +42,13 @@ class SessionTests(unittest.TestCase):
         # Reclaim any previous hidden Tk roots on their owner thread. A
         # collection in a screenshot worker can otherwise block that worker.
         gc.collect()
-        test_cutscene_viewer.ViewerSceneTests.setUp(self)
-        scene = self.scene
+        # The window caches the installation when it creates its canvas.
+        # Use the test presets then, even if a local library is also present.
         with patch.dict(os.environ, {'POP2_SLANG_RUNTIME': DLL, 'POP2_SLANG_ROOT': ROOT}):
+            test_cutscene_viewer.ViewerSceneTests.setUp(self)
+            scene = self.scene
             enable(scene, load_preferences().external_shader)
+        self.assertEqual(scene.shader_installation, (Path(DLL), Path(ROOT)))
         self.assertEqual(scene.root.state(), 'withdrawn')
         self.faults = []
         scene.root.report_callback_exception = lambda *exc: self.faults.append(exc[1])

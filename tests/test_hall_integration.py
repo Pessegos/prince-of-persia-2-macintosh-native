@@ -1,5 +1,6 @@
 """The live Hall over a hidden game window, with temporary player data."""
 
+import gc
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -20,6 +21,9 @@ class HallWindow:
     def setUp(self):
         from tests.test_terrain import RooftopSceneTests
 
+        # A replay preview can collect the preceding scene's Tk images
+        # on its worker thread. Release those cycles on the Tk thread first.
+        gc.collect()
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.path = Path(directory.name) / 'hall.json'
