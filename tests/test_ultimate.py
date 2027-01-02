@@ -1,6 +1,7 @@
 """Race-only composites built from actual private and exchanged files."""
 
 from dataclasses import replace
+import gc
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -21,6 +22,12 @@ from tests.test_hall_history import finish
 
 
 class Library:
+    @classmethod
+    def setUpClass(cls):
+        # A previous hidden Tk scene can still be waiting for collection
+        # when UltimateRead starts assembling a route in the background.
+        gc.collect()
+
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)

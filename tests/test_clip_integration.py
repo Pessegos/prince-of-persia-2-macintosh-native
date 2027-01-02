@@ -540,11 +540,14 @@ class ClipWindowTests(HallWindow, unittest.TestCase):
                          and shutil.which('ffprobe'), 'Supply the local Slang runtime, presets and FFmpeg')
     def test_royale_444_job_keeps_filter_after_leaving_and_resuming_the_game(self):
         from pop2.clip_settings import Settings
+        from pop2.slang import installation
         from pop2.slang.session import enable
 
         scene = self.scene
         with patch.dict(os.environ, POP2_SLANG_RUNTIME=os.environ['TEST_SLANG_RUNTIME'],
                         POP2_SLANG_ROOT=os.environ['TEST_SLANG_ROOT']):
+            # The scene was created before the test selected its preset tree.
+            scene.shader_installation = installation()
             enable(scene, {})
             self.addCleanup(scene.shaders.close)
             page, viewer = self.open()
