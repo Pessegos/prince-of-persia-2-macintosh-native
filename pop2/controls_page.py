@@ -240,9 +240,15 @@ LOCK_KEYS = (('NUM', 0x90), ('CAPS', 0x14), ('SCRL', 0x91))
 def lock_lights():
     """The lock lights the real keyboard shows now, or None where they
     cannot be read (then the drawing keeps Num Lock alone lit)."""
-    if sys.platform != 'win32':
-        return None
     try:
+        if sys.platform == 'linux':
+            from pop2 import x11_desktop
+            return x11_desktop.lock_lights()
+        if sys.platform == 'darwin':
+            from pop2 import mac_desktop
+            return mac_desktop.lock_lights()
+        if sys.platform != 'win32':
+            return None
         import ctypes
 
         state = ctypes.windll.user32.GetKeyState

@@ -1,4 +1,4 @@
-"""Read the current Windows display mode without changing display settings."""
+"""Read the window's display mode without changing display settings."""
 
 import ctypes
 from ctypes import wintypes
@@ -82,11 +82,17 @@ def windows_display_refresh():
 
 
 def window_refresh_rate(root):
-    if sys.platform != 'win32':
-        return 60.0
     try:
-        return windows_display_refresh().rate(root.winfo_id())
-    except (OSError, RuntimeError, TclError):
+        if sys.platform == 'win32':
+            return windows_display_refresh().rate(root.winfo_id())
+        if sys.platform == 'linux':
+            from pop2.x11_desktop import refresh_rate
+        elif sys.platform == 'darwin':
+            from pop2.mac_desktop import refresh_rate
+        else:
+            return 60.0
+        return valid_refresh_rate(refresh_rate(root))
+    except (AttributeError, OSError, RuntimeError, TclError):
         return 60.0
 
 

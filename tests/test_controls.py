@@ -1273,12 +1273,40 @@ class ControlsPageTests(unittest.TestCase):
                 self.assertEqual(image.getpixel((cx + 1, top + 11))[:3],
                                  controls_art.LED_GREEN[1 if name in ('CAPS', 'SCRL') else 0])
 
-    def test_lock_lights_read_the_toggle_bit_on_windows_only(self):
+    def test_lock_lights_read_the_windows_toggle_bit_and_handle_unsupported_desktops(self):
         states = {0x90: 0x8000, 0x14: 1, 0x91: 0x8001}  # Num held but off; Caps and Scroll on
         windll = SimpleNamespace(user32=SimpleNamespace(GetKeyState=lambda code: states.get(code, 0)))
         with patch.object(controls_page.sys, 'platform', 'win32'), patch('ctypes.windll', windll, create=True):
             self.assertEqual(lock_lights(), {'CAPS', 'SCRL'})
-        with patch.object(controls_page.sys, 'platform', 'linux'):
+        with patch.object(controls_page.sys, 'platform', 'other'):
+            self.assertIsNone(lock_lights())
+
+    def test_xkb_lock_lights_use_named_positions_and_tolerate_missing_display(self):
+        x = Mock()
+
+        def state(_display, device, pointer):
+            self.assertEqual(device, 0x100)
+            pointer._obj.value = 0b110
+            return 0
+
+        x.XkbGetIndicatorState.side_effect = state
+        with (patch('sys.platform', 'linux'),
+              patch('pop2.x11_desktop._connection', return_value=(x, 7)) as connection,
+              patch('pop2.x11_desktop._indicators', return_value={'SCRL': 2, 'NUM': 1, 'CAPS': 4})):
+            self.assertEqual(lock_lights(), {'CAPS', 'SCRL'})
+            x.XkbGetIndicatorState.side_effect = lambda *_: 1
+            self.assertIsNone(lock_lights())
+            connection.side_effect = OSError
+            self.assertIsNone(lock_lights())
+
+    def test_mac_keyboard_shows_caps_lock_and_keeps_the_keypad_numeric(self):
+        with (patch('sys.platform', 'darwin'), patch('pop2.mac_desktop._objc'),
+              patch('pop2.mac_desktop._read') as read):
+            read.return_value = 1 << 16
+            self.assertEqual(lock_lights(), {'NUM', 'CAPS'})
+            read.return_value = 1 << 17  # Shift held
+            self.assertEqual(lock_lights(), {'NUM'})
+            read.return_value = None
             self.assertIsNone(lock_lights())
 
     def test_window_redraws_when_a_lock_light_changes(self):
