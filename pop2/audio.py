@@ -368,7 +368,7 @@ class MixerPlayback:
             try:
                 mixer.init(frequency=48000, size=-16, channels=2, buffer=512)
             except mixer.error as error:
-                raise RuntimeError(f"Cannot open the sound device. Check Windows audio settings: {error}") from error
+                raise RuntimeError(f"Cannot open the sound device. Check your system's audio settings. {error}") from error
         mixer.set_num_channels(channel_base + (8 if split_mechanisms else 6))
         self.channels = {"effect": mixer.Channel(channel_base), "music": mixer.Channel(channel_base + 1)}
         self.music_channel_ids = {self.channels['music']: channel_base + 1}

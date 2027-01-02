@@ -16,9 +16,10 @@ from PIL import ImageTk
 from pop2 import build_info, tk_pointer
 from pop2.app_window import create_root
 from pop2.asset_import import AssetImport, overall
+from pop2.desktop_files import open_file
 from pop2.import_advice import REPOSITORY_URL, preflight, problem
 from pop2.preferences import load_preferences, remember
-from pop2.setup_game import image_filetypes, import_files, open_file
+from pop2.setup_game import image_filetypes, import_files
 
 from . import panels, transfer
 from .bed import Bed

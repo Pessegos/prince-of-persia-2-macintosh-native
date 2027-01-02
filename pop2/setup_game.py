@@ -10,9 +10,6 @@ import math
 import os
 from pathlib import Path
 from queue import Empty, Queue
-import shutil
-import subprocess
-import sys
 from threading import Thread
 from time import monotonic
 import tkinter as tk
@@ -21,7 +18,7 @@ import webbrowser
 
 from pop2.app_window import create_root
 from pop2.asset_import import STAGES, AssetImport, ImportCancelled, ImportFailed, overall, stage_progress
-from pop2.child_process import external_environment
+from pop2.desktop_files import file_filter, open_file
 from pop2.import_advice import ISSUES_URL, describe_missing, os_problem, preflight, problem
 from pop2.preferences import load_preferences, remember
 
@@ -70,29 +67,7 @@ def _same_file(first, second):
 
 
 def image_filetypes():
-    label, patterns = IMAGE_TYPES
-    if sys.platform.startswith('linux'):
-        # Tk's X11 chooser uses case-sensitive globs, including for PRINCECD.ISO.
-        # List the readable extensions first in Tk's short filter label. Tk
-        # deduplicates the matching filenames before displaying them.
-        folded = ''.join(f'[{c}{c.upper()}]' if c.isalpha() else c for c in patterns)
-        patterns = f'{patterns} {folded}'
-    return (label, patterns), ("All files", "*")
-
-
-def open_file(path):
-    """Open a local path or URL with the desktop's own libraries."""
-    if sys.platform == 'win32':
-        os.startfile(str(path))
-    else:
-        if sys.platform == 'darwin':
-            command = ['open']
-        elif shutil.which('xdg-open'):
-            command = ['xdg-open']
-        else:
-            command = ['gio', 'open']
-        subprocess.Popen([*command, str(path)],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=external_environment())
+    return file_filter(*IMAGE_TYPES), ("All files", "*")
 
 
 class GameSetup:

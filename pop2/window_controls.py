@@ -16,6 +16,7 @@ from pop2 import menu_theme
 from pop2.audio import (DOS_MUSIC_SOURCES, DOS_MT32_MUSIC, DOS_SPEAKER_MUSIC, MUSIC_SOURCES,
                         VOLUME_KINDS, VOLUME_LEVELS)
 from pop2.app_window import create_root
+from pop2.desktop_files import file_filter
 from pop2.display_filters import DisplayRenderer, TUBES, screen_filter
 from pop2.frame_motion_view import FrameMotionView, native_axes, scaled_axes
 from pop2.game_menu import GameMenu
@@ -1642,7 +1643,7 @@ class WindowControls(InputRouting):
             chosen = filedialog.askopenfilename(
                 parent=self.root, title='Choose the DOS Prince of Persia 2: a ZIP, a CD image or a file in its folder',
                 initialdir=str(initial),
-                filetypes=[('DOS game, ZIP or CD image', '*.zip *.iso *.exe *.dat'), ('All files', '*.*')])
+                filetypes=[file_filter('DOS game, ZIP or CD image', '*.zip *.iso *.exe *.dat'), ('All files', '*')])
         self.pause_resume_keys.update(self.window_keys_down)
         if chosen:
             try:
@@ -2501,7 +2502,7 @@ class WindowControls(InputRouting):
         directory = getattr(self, 'replay_folder', Path.home() / 'Downloads')
         options = dict(parent=self.root, defaultextension='.p2r',
                        initialdir=str(directory if directory.is_dir() else Path.home()),
-                       filetypes=[('PoP2 replay', '*.p2r')])
+                       filetypes=[file_filter('PoP2 replay', '*.p2r')])
         self.replay_dialog_active = True
         try:
             if exporting:

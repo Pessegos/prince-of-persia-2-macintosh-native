@@ -9,14 +9,13 @@ import random
 from pathlib import Path
 from queue import Empty, PriorityQueue, Queue
 from threading import Thread
-import subprocess
-import sys
 from typing import NamedTuple
 
 import numpy
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 from pop2.bitmap_labels import crisp, label_text
+from pop2.desktop_files import open_file
 from pop2 import menu_theme
 from pop2.game_ui import VISIBLE_SIZE
 from pop2.menu_theme import c
@@ -285,11 +284,7 @@ def burn(sprite, burnt, step, block):
 def open_capture_folder(folder):
     if not folder.is_dir():
         raise NotADirectoryError(str(folder))
-    if sys.platform == 'win32':
-        os.startfile(str(folder))
-    else:
-        subprocess.Popen(['open' if sys.platform == 'darwin' else 'xdg-open', str(folder)],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    open_file(folder)
 
 
 # Pictures already read stay for the next time the page opens, so that it opens

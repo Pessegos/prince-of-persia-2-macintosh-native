@@ -1,11 +1,9 @@
 """The same export controls in the replay editor and in the library."""
 
 from dataclasses import dataclass, field
-import os
-import subprocess
-import sys
 
 from pop2.campaign_timer import format_time
+from pop2.desktop_files import open_file
 from pop2.menu_theme import c
 from pop2.video_jobs import Exports, Job
 
@@ -13,11 +11,7 @@ from pop2.video_jobs import Exports, Job
 def open_video(path):
     if path.suffix.lower() not in ('.mp4', '.avi') or not path.is_file():
         raise FileNotFoundError
-    if sys.platform == 'win32':
-        os.startfile(str(path))
-    else:
-        subprocess.Popen(['open' if sys.platform == 'darwin' else 'xdg-open', str(path)],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    open_file(path)
 
 
 def eta(seconds):

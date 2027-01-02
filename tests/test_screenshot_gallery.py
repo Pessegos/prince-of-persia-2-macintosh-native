@@ -704,8 +704,8 @@ class ScreenshotGalleryTests(unittest.TestCase):
 
     def test_explorer_accepts_unicode_paths_and_never_creates_missing_folders(self):
         folder = self.folder / 'Grava\u00e7\u00f5es de Ecr\u00e3'
-        with patch('pop2.screenshot_gallery.sys.platform', 'win32'), \
-                patch('pop2.screenshot_gallery.os.startfile', create=True) as start:
+        with patch('pop2.desktop_files.sys.platform', 'win32'), \
+                patch('pop2.desktop_files.os.startfile', create=True) as start:
             with self.assertRaises(NotADirectoryError):
                 open_capture_folder(folder)
             self.assertFalse(folder.exists())

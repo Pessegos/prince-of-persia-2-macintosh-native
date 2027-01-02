@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from pop2.desktop_files import file_filter
 from pop2.game_ui import VISIBLE_SIZE, VISIBLE_VIEWPORT, fit_viewport
 from pop2.paths import restored, stored
 from pop2.preferences import DISPLAY_FILTERS, remember
@@ -191,7 +192,7 @@ class ShaderSession:
             choice = filedialog.askopenfilename(
                 parent=scene.root, title='Choose a trusted Slang preset',
                 initialdir=str(initial) if initial and initial.is_dir() else str(Path.home()),
-                filetypes=[('Slang presets', '*.slangp')])
+                filetypes=[file_filter('Slang presets', '*.slangp')])
             return Path(choice) if choice else None
         finally:
             self.choosing = False

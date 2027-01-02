@@ -951,7 +951,7 @@ class HiddenLauncherTests(unittest.TestCase):
                                       "LD_LIBRARY_PATH_ORIG": "/desktop"}),
             patch.object(app.webbrowser, "open") as browser,
             patch("shutil.which", return_value="/usr/bin/xdg-open") as which,
-            patch("pop2.setup_game.subprocess.Popen") as launch,
+            patch("pop2.desktop_files.subprocess.Popen") as launch,
         ):
             self.click(426, 142)
             browser.assert_not_called()
